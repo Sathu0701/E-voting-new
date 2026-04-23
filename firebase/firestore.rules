@@ -1,0 +1,118 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function userDoc(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    function userRegionKeys(uid) {
+      return userDoc(uid).regionKeys;
+    }
+
+    function isVerified(uid) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(uid)) &&
+        (
+          get(/databases/$(database)/documents/users/$(uid)).data.isVerified == true ||
+          get(/databases/$(database)/documents/users/$(uid)).data.verified == true
+        );
+    }
+
+    function isSelf(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function electionDoc(electionId) {
+      return get(/databases/$(database)/documents/elections/$(electionId)).data;
+    }
+
+    function electionTargetRegions(electionId) {
+      return electionDoc(electionId).targetRegions;
+    }
+
+    function electionIsVisibleToVoter(electionId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/elections/$(electionId)) &&
+        electionTargetRegions(electionId).hasAny(userRegionKeys(request.auth.uid)) &&
+        electionDoc(electionId).isEnabled == true &&
+        (electionDoc(electionId).status == 'active' || electionDoc(electionId).status == 'ended');
+    }
+
+    function electionIsAcceptingVotes(electionId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/elections/$(electionId)) &&
+        electionTargetRegions(electionId).hasAny(userRegionKeys(request.auth.uid)) &&
+        electionDoc(electionId).isEnabled == true &&
+        electionDoc(electionId).status == 'active';
+    }
+
+    // User profiles
+    match /users/{uid} {
+      allow read: if isSelf(uid) || isAdmin();
+      allow create: if isSelf(uid)
+        && request.resource.data.role == 'voter'
+        && (request.resource.data.isVerified == false || !("isVerified" in request.resource.data))
+        && request.resource.data.state is string
+        && request.resource.data.stateId is string
+        && request.resource.data.state.size() > 0
+        && request.resource.data.district is string
+        && request.resource.data.districtId is string
+        && request.resource.data.district.size() > 0;
+      allow update: if (isSelf(uid)
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.stateId == resource.data.stateId
+          && request.resource.data.state == resource.data.state
+          && request.resource.data.districtId == resource.data.districtId
+          && request.resource.data.district == resource.data.district
+          // Self cannot verify themselves.
+          && request.resource.data.isVerified == resource.data.isVerified
+          && request.resource.data.verified == resource.data.verified)
+        || isAdmin();
+      allow delete: if false;
+    }
+
+    // Elections
+    match /elections/{electionId} {
+      allow read: if request.auth != null;
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Candidates (top-level)
+    match /candidates/{candidateId} {
+      allow read: if isAdmin() || (isSignedIn() && electionIsVisibleToVoter(resource.data.electionId));
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Audit logs: server-only writes, admin reads.
+    match /auditLogs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.adminId == request.auth.uid
+        && request.resource.data.action is string;
+      allow update, delete: if false;
+    }
+
+    // Votes (one doc per user per election).
+    // Document id format: "{electionId}_{uid}".
+    match /votes/{voteId} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
+    // Global public config (optional)
+    match /public/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}

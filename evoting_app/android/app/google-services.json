@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "13760162037",
+    "project_id": "e-voting-app-cb532",
+    "storage_bucket": "e-voting-app-cb532.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:13760162037:android:6f0eaa0f652db750bb3dbc",
+        "android_client_info": {
+          "package_name": "com.example.evoting_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCvYwoEmqRdhRVJ59d1vVuNcF27XlYixhk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

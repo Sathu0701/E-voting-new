@@ -1,0 +1,13 @@
+# Firebase Admin SDK service account keys (NEVER commit)
+*-firebase-adminsdk-*.json
+serviceAccountKey*.json
+firebase-adminsdk*.json
+
+# Local secrets
+.env
+.env.*
+*.pem
+*.p12
+
+# Firebase Functions local runtime config (secrets)
+**/.runtimeconfig.json

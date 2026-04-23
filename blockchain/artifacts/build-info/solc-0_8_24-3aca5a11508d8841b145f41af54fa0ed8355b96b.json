@@ -1,0 +1,39 @@
+{
+  "_format": "hh3-sol-build-info-1",
+  "id": "solc-0_8_24-3aca5a11508d8841b145f41af54fa0ed8355b96b",
+  "solcVersion": "0.8.24",
+  "solcLongVersion": "0.8.24+commit.e11b9ed9",
+  "userSourceNameMap": {
+    "contracts/VoteAnchor.sol": "project/contracts/VoteAnchor.sol"
+  },
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "evmVersion": "shanghai",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "evm.bytecode",
+            "evm.deployedBytecode",
+            "evm.methodIdentifiers",
+            "metadata"
+          ]
+        }
+      },
+      "remappings": []
+    },
+    "sources": {
+      "project/contracts/VoteAnchor.sol": {
+        "content": "// SPDX-License-Identifier: MIT\r\npragma solidity ^0.8.24;\r\n\r\n/// @title VoteAnchor\r\n/// @notice Stores compact vote commitments (hashes) for transparency and tamper-evidence.\r\n/// @dev Full vote data stays off-chain (Firestore). This contract anchors only a commitment.\r\ncontract VoteAnchor {\r\n    address public owner;\r\n\r\n    event VoteRecorded(bytes32 commitment, string electionId, string voteId, address recorder);\r\n\r\n    error NotOwner();\r\n    error AlreadyRecorded();\r\n\r\n    mapping(bytes32 => bool) public recordedCommitments;\r\n\r\n    modifier onlyOwner() {\r\n        if (msg.sender != owner) revert NotOwner();\r\n        _;\r\n    }\r\n\r\n    constructor() {\r\n        owner = msg.sender;\r\n    }\r\n\r\n    function transferOwnership(address newOwner) external onlyOwner {\r\n        owner = newOwner;\r\n    }\r\n\r\n    /// @notice Record a vote commitment.\r\n    /// @param commitment Hash commitment computed off-chain.\r\n    /// @param electionId Firestore election id (for event traceability).\r\n    /// @param voteId Firestore vote document id (for event traceability).\r\n    function recordVoteCommitment(bytes32 commitment, string calldata electionId, string calldata voteId)\r\n        external\r\n        onlyOwner\r\n    {\r\n        if (recordedCommitments[commitment]) revert AlreadyRecorded();\r\n        recordedCommitments[commitment] = true;\r\n        emit VoteRecorded(commitment, electionId, voteId, msg.sender);\r\n    }\r\n}\r\n"
+      }
+    }
+  }
+}
