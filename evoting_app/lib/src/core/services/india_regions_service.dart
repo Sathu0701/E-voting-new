@@ -39,12 +39,20 @@ class IndiaRegionsService {
     for (final entry in jsonMap.entries) {
       final stateName = entry.key.trim();
       final stateId = _slug(stateName);
-      final districts =
-          (entry.value as List<dynamic>)
-              .map((e) => e.toString().trim())
-              .where((e) => e.isNotEmpty)
-              .toList(growable: false)
-            ..sort();
+      final value = entry.value;
+      final List<String> districtNames;
+      if (value is List) {
+        districtNames = value.map((e) => e.toString().trim()).toList();
+      } else if (value is String) {
+        districtNames = [value.trim()];
+      } else {
+        districtNames = [];
+      }
+
+      final districts = districtNames
+          .where((e) => e.isNotEmpty)
+          .toList(growable: false)
+        ..sort();
 
       final districtRegions = <IndiaDistrictRegion>[];
       for (final districtName in districts) {

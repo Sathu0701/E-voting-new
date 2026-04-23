@@ -166,9 +166,9 @@ final userProfileChangesProvider = Provider.autoDispose<Stream<UserProfile?>>((
   }
 
   final stream = auth.onAuthStateChange
-      .distinct((a, b) => a.user?.id == b.user?.id)
+      .distinct((a, b) => a.session?.user?.id == b.session?.user?.id)
       .asyncExpand((state) {
-        final user = state.user;
+        final user = state.session?.user;
         if (user == null) return Stream.value(null);
         return profileStreamForUser(user.id);
       })

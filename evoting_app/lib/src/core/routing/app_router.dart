@@ -82,7 +82,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final isOnAuth = state.matchedLocation.startsWith('/auth') || 
                        state.matchedLocation == '/admin-login' || 
                        state.matchedLocation == '/voter-login' || 
-                       state.matchedLocation == '/voter-register';
+                       state.matchedLocation == '/voter-register' ||
+                       state.matchedLocation == '/login' ||
+                       state.matchedLocation == '/register';
 
       final isOnAdmin = state.matchedLocation.startsWith('/admin');
       final isInVoterArea = state.matchedLocation == '/home' ||
@@ -120,6 +122,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/admin-login', builder: (context, _) => const AdminLoginPage()),
       GoRoute(path: '/voter-login', builder: (context, _) => const VoterLoginPage()),
       GoRoute(path: '/voter-register', builder: (context, _) => const VoterRegisterPage()),
+      GoRoute(path: '/login', builder: (context, _) => const LoginPage()),
+      GoRoute(path: '/register', builder: (context, _) => const RegisterPage()),
       GoRoute(path: '/', builder: (context, _) => const DashboardPage()),
       GoRoute(path: '/home', builder: (context, _) => const VoterPage()),
       GoRoute(path: '/voter', builder: (context, _) => const VoterPage()),

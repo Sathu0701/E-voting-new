@@ -136,7 +136,7 @@ final userRoleChangesProvider = Provider.autoDispose<Stream<UserRole?>>((ref) {
 
   Stream<UserRole?> stream() async* {
     await for (final state in auth.onAuthStateChange) {
-      final user = state.user;
+      final user = state.session?.user;
       if (user == null) {
         yield null;
         continue;
@@ -191,7 +191,7 @@ final userVerifiedChangesProvider = Provider.autoDispose<Stream<bool?>>((ref) {
   }
 
   final stream = auth.onAuthStateChange.asyncExpand((state) {
-    final user = state.user;
+    final user = state.session?.user;
     if (user == null) return Stream.value(null);
     return verifiedStreamForUser(user.id);
   }).distinct();
@@ -238,6 +238,4 @@ final userRoleAccessStateProvider = Provider<UserRoleAccessState>((ref) {
   );
 });
 
-final authStateChangesProvider = StreamProvider<User?>((ref) {
-  return ref.watch(supabaseAuthProvider).onAuthStateChange.map((event) => event.user);
-});
+// authStateChangesProvider moved to features/auth/auth_providers.dart

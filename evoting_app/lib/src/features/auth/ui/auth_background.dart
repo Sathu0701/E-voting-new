@@ -6,13 +6,22 @@ class AuthBackground extends StatelessWidget {
   const AuthBackground({super.key, required this.child});
 
   final Widget child;
-  static const String _assetPath = 'assets/images/vote_digital.png';
 
   @override
   Widget build(BuildContext context) {
-    return ThemedImageBackground(
-      imageAssetPath: _assetPath,
-      overlayColor: Colors.black.withValues(alpha: 0.50),
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0xFF00897B), // Rich Teal at the very top
+            Color(0xFFE0F2F1), // Soft pastel teal middle
+            Colors.white,      // Pure white at the bottom
+          ],
+          stops: [0.0, 0.35, 0.8],
+        ),
+      ),
       child: child,
     );
   }

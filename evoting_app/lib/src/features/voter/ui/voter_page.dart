@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -7,7 +7,7 @@ import '../../../core/config/backend_mode.dart';
 import '../../../core/demo/demo_auth.dart';
 import '../../../core/auth/user_role_providers.dart';
 import '../../../core/auth/auth_controller.dart';
-import '../../../core/firebase/firebase_providers.dart';
+import '../../../core/supabase/supabase_providers.dart';
 import '../../../core/widgets/themed_image_background.dart';
 import '../../auth/auth_providers.dart';
 
@@ -83,12 +83,12 @@ class VoterPage extends ConsumerWidget {
                         padding: const EdgeInsets.all(16),
                         children: [
                           Text(
-                            'Hello, ${fbUser.phoneNumber ?? fbUser.email ?? fbUser.uid}',
+                            'Hello, ${fbUser.email ?? fbUser.id}',
                           ),
                           const SizedBox(height: 12),
                           Text(
                             access.message ??
-                                'Unable to determine your role from Firestore.',
+                                'Unable to determine your role from Supabase.',
                           ),
                           if (access.error != null) ...[
                             const SizedBox(height: 8),
@@ -106,17 +106,16 @@ class VoterPage extends ConsumerWidget {
                     }
 
                     final displayName =
-                        fbUser.phoneNumber ?? fbUser.email ?? fbUser.uid;
+                        fbUser.email ?? fbUser.id;
                     final verifiedAsync = ref.watch(userVerifiedStreamProvider);
                     final verifiedFromProvider = verifiedAsync.valueOrNull;
 
-                    return StreamBuilder<
-                      DocumentSnapshot<Map<String, dynamic>>
-                    >(
-                      stream: ref
-                          .read(firestoreProvider)
-                          .doc('users/${fbUser.uid}')
-                          .snapshots(),
+                    final client = ref.read(supabaseClientProvider);
+                    return StreamBuilder<List<Map<String, dynamic>>>(
+                      stream: client
+                          .from('profiles')
+                          .stream(primaryKey: ['id'])
+                          .eq('id', fbUser.id),
                       builder: (context, snap) {
                         if (snap.hasError) {
                           return ListView(
@@ -125,8 +124,7 @@ class VoterPage extends ConsumerWidget {
                               Text('Hello, $displayName'),
                               const SizedBox(height: 12),
                               const Text(
-                                'Cannot read your profile from Firestore (permission denied).\n'
-                                'Deploy the included Firestore rules and ensure signed-in users can read `users/{uid}`.',
+                                'Cannot read your profile from Supabase.',
                               ),
                               const SizedBox(height: 12),
                               Text('Error: ${snap.error}'),
@@ -147,14 +145,14 @@ class VoterPage extends ConsumerWidget {
                           );
                         }
 
-                        if (!snap.data!.exists) {
+                        if (snap.data!.isEmpty) {
                           return ListView(
                             padding: const EdgeInsets.all(16),
                             children: [
                               Text('Hello, $displayName'),
                               const SizedBox(height: 12),
                               const Text(
-                                'Your voter profile is not complete yet. Please finish voter registration to add your district and verification status.',
+                                'Your voter profile is not complete yet. Please finish voter registration.',
                               ),
                               const SizedBox(height: 16),
                               FilledButton(
@@ -168,9 +166,9 @@ class VoterPage extends ConsumerWidget {
                           );
                         }
 
-                        final data = snap.data!.data();
+                        final data = snap.data!.first;
                         final roleEnum = UserRoleX.fromFirestoreValue(
-                          data?['role'],
+                          data['role'],
                         );
                         final role = roleEnum.firestoreValue ?? 'unknown';
 
@@ -181,7 +179,7 @@ class VoterPage extends ConsumerWidget {
                               Text('Hello, $displayName'),
                               const SizedBox(height: 12),
                               const Text(
-                                'Role missing/invalid in users/{uid}.role. Routing is blocked until fixed by admin.',
+                                'Role missing/invalid in Supabase profiles.',
                               ),
                             ],
                           );
@@ -189,8 +187,8 @@ class VoterPage extends ConsumerWidget {
 
                         final verified =
                             verifiedFromProvider ??
-                            ((data?['verified'] as bool?) ?? false);
-                        final district = (data?['district'] as String?)?.trim();
+                            ((data['is_verified'] as bool?) ?? false);
+                        final district = (data['district_id'] as String?)?.trim(); // Use district_id or fetch name
 
                         final statusText = verified
                             ? 'Verified'
@@ -211,7 +209,7 @@ class VoterPage extends ConsumerWidget {
                             Text('Role: $role'),
                             if (district != null && district.isNotEmpty) ...[
                               const SizedBox(height: 8),
-                              Text('District: $district'),
+                              Text('District ID: $district'),
                             ],
                             const SizedBox(height: 8),
                             Row(
@@ -229,8 +227,7 @@ class VoterPage extends ConsumerWidget {
                             if (!verified) ...[
                               const SizedBox(height: 12),
                               const Text(
-                                'Your account is pending verification by the admin.\n'
-                                'You can still browse elections; voting may be restricted by backend rules.',
+                                'Your account is pending verification by the admin.',
                               ),
                             ],
                             const SizedBox(height: 16),

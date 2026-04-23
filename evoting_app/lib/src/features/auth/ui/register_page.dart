@@ -1,13 +1,15 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../core/config/backend_mode.dart';
 import '../../../core/demo/demo_auth.dart';
-import '../../../core/firebase/firebase_providers.dart';
+import '../../../core/supabase/supabase_providers.dart';
 import '../../../core/auth/auth_diagnostics.dart';
 import '../../../core/services/india_regions_service.dart';
+import 'package:go_router/go_router.dart';
+import '../../../core/auth/auth_controller.dart';
+import '../../../core/auth/user_role_providers.dart';
 import 'auth_background.dart';
 
 class RegisterPage extends ConsumerStatefulWidget {
@@ -45,27 +47,11 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
 
   String _friendlyError(Object e) {
     if (e is DemoAuthException) return e.message;
-    if (e is FirebaseException && e.plugin == 'cloud_firestore') {
-      if (e.code == 'permission-denied') {
-        return 'Firestore permission denied. Deploy the repo Firestore rules and ensure signed-in users can create/read users/{uid}.';
-      }
-      return e.message ?? 'Firestore error: ${e.code}';
+    if (e is AuthException) {
+      return e.message;
     }
-    if (e is FirebaseAuthException) {
-      switch (e.code) {
-        case 'invalid-email':
-          return 'Invalid email address.';
-        case 'email-already-in-use':
-          return 'That email is already registered.';
-        case 'weak-password':
-          return 'Password is too weak.';
-        case 'operation-not-allowed':
-          return 'Email/password sign-in is disabled in Firebase.';
-        case 'network-request-failed':
-          return 'Network error. Check your internet connection.';
-        default:
-          return e.message ?? e.toString();
-      }
+    if (e is PostgrestException) {
+      return e.message;
     }
     return e.toString();
   }
@@ -102,45 +88,31 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
               displayName: _nameCtrl.text,
             );
       } else {
-        final auth = ref.read(firebaseAuthProvider);
-        final cred = await auth.createUserWithEmailAndPassword(
-              email: _emailCtrl.text.trim(),
-              password: _passCtrl.text,
-            );
+        final client = ref.read(supabaseClientProvider);
+        final authResponse = await client.auth.signUp(
+          email: _emailCtrl.text.trim(),
+          password: _passCtrl.text,
+          data: {
+            'name': _nameCtrl.text.trim(),
+          },
+        );
 
-        final user = cred.user;
+        final user = authResponse.user;
         if (user != null) {
-          // Requirement 9: Mandatory debug logging.
-          await logLoginDiagnostics(
-            context: 'EmailRegister',
-            user: user,
-            firestore: ref.read(firestoreProvider),
-          );
-
-          final name = _nameCtrl.text.trim();
-          if (name.isNotEmpty) {
-            await user.updateDisplayName(name);
-          }
-
           final state = IndiaRegionsService.getStateById(stateId);
           final district = state?.districts.firstWhere(
             (d) => d.id == districtId,
             orElse: () => state.districts.first,
           );
 
-          // Requirement 7: Explicit user doc creation.
-          await ref.read(firestoreProvider).doc('users/${user.uid}').set({
-            'uid': user.uid,
-            'email': user.email,
-            'name': name.isEmpty ? null : name,
-            'role': AppRoles.voter, // Strict: never register as admin.
-            'stateId': stateId,
-            'state': state?.name,
-            'districtId': districtId,
-            'district': district?.name,
-            'isVerified': false,
-            'createdAt': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
+          // Update profile table
+          await client.from('profiles').update({
+            'name': _nameCtrl.text.trim(),
+            'state_id': stateId,
+            'district_id': districtId,
+            'role': AppRoles.voter,
+            'is_verified': false,
+          }).eq('id', user.id);
         }
       }
 
@@ -167,17 +139,30 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
         ? null
         : IndiaRegionsService.getStateById(_stateId!);
     final districts = state?.districts ?? const [];
+    final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Register')),
+      extendBody: true,
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        title: const Text('Register'),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        forceMaterialTransparency: true,
+      ),
       body: AuthBackground(
         child: SafeArea(
           child: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 520),
-              child: ListView(
-                padding: const EdgeInsets.all(16),
+              child: Card(
+                elevation: 8,
+                color: theme.colorScheme.surface.withAlpha(240),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.all(32),
                 children: [
                   TextField(
                     controller: _nameCtrl,
@@ -199,7 +184,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                   ),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
-                    initialValue: states.any((s) => s.id == _stateId)
+                    value: states.any((s) => s.id == _stateId)
                         ? _stateId
                         : null,
                     decoration: const InputDecoration(labelText: 'State'),
@@ -222,7 +207,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                   ),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
-                    initialValue: districts.any((d) => d.id == _districtId)
+                    value: districts.any((d) => d.id == _districtId)
                         ? _districtId
                         : null,
                     decoration: const InputDecoration(labelText: 'District'),
@@ -250,6 +235,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                         : const Text('Create account'),
                   ),
                 ],
+              ),
               ),
             ),
           ),

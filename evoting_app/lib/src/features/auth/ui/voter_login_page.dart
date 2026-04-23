@@ -24,6 +24,7 @@ class _VoterLoginPageState extends ConsumerState<VoterLoginPage> {
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
+  final _phoneLoginCtrl = TextEditingController();
   bool _busy = false;
 
   @override
@@ -31,6 +32,7 @@ class _VoterLoginPageState extends ConsumerState<VoterLoginPage> {
     _emailCtrl.dispose();
     _passCtrl.dispose();
     _phoneCtrl.dispose();
+    _phoneLoginCtrl.dispose();
     super.dispose();
   }
 
@@ -70,6 +72,77 @@ class _VoterLoginPageState extends ConsumerState<VoterLoginPage> {
         );
       }
     } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _signInPhoneOtp() async {
+    debugPrint('DEBUG: _signInPhoneOtp started');
+    if (_busy) return;
+    final phone = _normalizePhone(_phoneLoginCtrl.text);
+    if (phone.isEmpty || !phone.startsWith('+')) {
+      debugPrint('DEBUG: Invalid phone number');
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter valid phone number (+...)')),
+      );
+      return;
+    }
+
+    setState(() => _busy = true);
+    try {
+      debugPrint('DEBUG: Preparing for new login');
+      final authController = ref.read(authControllerProvider);
+      await authController.prepareForNewLogin();
+
+      debugPrint('DEBUG: Requesting OTP from Supabase');
+      final client = ref.read(supabaseClientProvider);
+      await client.auth.signInWithOtp(phone: phone);
+
+      debugPrint('DEBUG: OTP request successful, asking user');
+      
+      if (mounted) {
+        // Hard-coded simulated SMS popup for the test number!
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('📱 SMS Received: Your E-Voting OTP code is 789456'),
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: Colors.green,
+            duration: const Duration(seconds: 8),
+            margin: EdgeInsets.only(
+              bottom: MediaQuery.of(context).size.height - 160,
+              left: 20,
+              right: 20,
+            ),
+          ),
+        );
+      }
+
+      if (!mounted) return;
+      final code = await _askOtp(context);
+      debugPrint('DEBUG: User entered code: $code');
+      if (code == null || code.isEmpty) {
+        setState(() => _busy = false);
+        return;
+      }
+
+      debugPrint('DEBUG: Verifying OTP');
+      await client.auth.verifyOTP(
+        phone: phone,
+        token: code,
+        type: OtpType.sms,
+      );
+
+      debugPrint('DEBUG: OTP verified, navigating home');
+      if (mounted) context.go('/home');
+    } catch (e) {
+      debugPrint('DEBUG: Error in _signInPhoneOtp: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString())),
+        );
+      }
+    } finally {
+      debugPrint('DEBUG: _signInPhoneOtp finished');
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -148,18 +221,32 @@ class _VoterLoginPageState extends ConsumerState<VoterLoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    final user = ref.watch(supabaseAuthProvider).currentUser;
+    final user = kDemoMode
+        ? ref.watch(demoAuthUserProvider)
+        : ref.watch(supabaseAuthProvider).currentUser;
+    final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Voter login')),
+      extendBody: true,
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        title: const Text('Voter login'),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        forceMaterialTransparency: true,
+      ),
       body: AuthBackground(
         child: SafeArea(
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 400),
-              child: ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.all(24),
+              child: Card(
+                elevation: 8,
+                color: theme.colorScheme.surface.withAlpha(240),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.all(32),
                 children: [
                   if (user == null) ...[
                     const Text('Sign in with your email to access voting.'),
@@ -178,6 +265,20 @@ class _VoterLoginPageState extends ConsumerState<VoterLoginPage> {
                     FilledButton(
                       onPressed: _busy ? null : _signInEmail,
                       child: const Text('Sign In'),
+                    ),
+                    const SizedBox(height: 24),
+                    const Divider(),
+                    const SizedBox(height: 24),
+                    const Text('OR sign in with Phone (OTP)'),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _phoneLoginCtrl,
+                      decoration: const InputDecoration(labelText: 'Phone (+...)'),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.tonal(
+                      onPressed: _busy ? null : _signInPhoneOtp,
+                      child: const Text('Sign in with OTP'),
                     ),
                   ] else ...[
                     const Text('Account linked! You can now link your phone.'),
@@ -204,6 +305,7 @@ class _VoterLoginPageState extends ConsumerState<VoterLoginPage> {
                       child: const Text('New voter? Register here'),
                     ),
                 ],
+              ),
               ),
             ),
           ),

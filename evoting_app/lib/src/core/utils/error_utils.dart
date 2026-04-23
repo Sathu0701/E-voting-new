@@ -1,12 +1,14 @@
-import 'package:firebase_core/firebase_core.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 String formatError(Object e) {
-  if (e is FirebaseException) {
-    final msg = e.message;
-    if (msg == null || msg.trim().isEmpty) {
-      return 'Firebase error (${e.code}).';
-    }
-    return '${e.code}: $msg';
+  if (e is AuthException) {
+    return e.message;
+  }
+  if (e is PostgrestException) {
+    return e.message;
+  }
+  if (e is StorageException) {
+    return e.message;
   }
 
   return e.toString();

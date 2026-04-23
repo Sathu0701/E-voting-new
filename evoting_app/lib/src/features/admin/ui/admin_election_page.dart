@@ -1,11 +1,11 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/config/backend_mode.dart';
 import '../../../core/demo/demo_elections.dart';
-import '../../../core/firebase/firebase_providers.dart';
+import '../../../core/supabase/supabase_providers.dart';
 import '../services/admin_service.dart';
 import 'admin_background.dart';
 
@@ -73,11 +73,12 @@ class AdminElectionPage extends ConsumerWidget {
               constraints: const BoxConstraints(maxWidth: 720),
               child: kDemoMode
                   ? _DemoAdminElection(electionId: electionId)
-                  : StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                  : StreamBuilder<List<Map<String, dynamic>>>(
                       stream: ref
-                          .read(firestoreProvider)
-                          .doc('elections/$electionId')
-                          .snapshots(),
+                          .read(supabaseClientProvider)
+                          .from('elections')
+                          .stream(primaryKey: ['id'])
+                          .eq('id', electionId),
                       builder: (context, snap) {
                         if (snap.hasError) {
                           return Center(child: Text('Error: ${snap.error}'));
@@ -88,13 +89,13 @@ class AdminElectionPage extends ConsumerWidget {
                           );
                         }
 
-                        final data = snap.data!.data();
-                        if (data == null) {
+                        if (snap.data!.isEmpty) {
                           return const Center(
                             child: Text('Election not found'),
                           );
                         }
-
+                        
+                        final data = snap.data!.first;
                         final title = (data['title'] as String?) ?? 'Untitled';
                         final desc = data['description'] as String?;
                         final district = data['district'] as String?;
@@ -103,19 +104,15 @@ class AdminElectionPage extends ConsumerWidget {
                             ? 'draft'
                             : rawStatus;
                         final isEnabled =
-                            (data['isActive'] as bool?) ??
-                            (data['isEnabled'] as bool?) ??
+                            (data['is_active'] as bool?) ??
+                            (data['is_enabled'] as bool?) ??
                             true;
 
-                        final startDate =
-                            data['startTime'] ?? data['startDate'];
-                        final endDate = data['endTime'] ?? data['endDate'];
-                        final starts = startDate is Timestamp
-                            ? startDate.toDate()
-                            : null;
-                        final ends = endDate is Timestamp
-                            ? endDate.toDate()
-                            : null;
+                        final startsStr = data['start_time'] ?? data['start_date'];
+                        final endsStr = data['end_time'] ?? data['end_date'];
+                        
+                        final starts = startsStr != null ? DateTime.parse(startsStr) : null;
+                        final ends = endsStr != null ? DateTime.parse(endsStr) : null;
 
                         final cs = Theme.of(context).colorScheme;
                         final (statusLabel, statusBg) = switch (status) {

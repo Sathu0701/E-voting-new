@@ -1,9 +1,9 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/auth/user_role_providers.dart';
-import '../../../core/firebase/firebase_providers.dart';
+import '../../../core/supabase/supabase_providers.dart';
 import '../services/admin_service.dart';
 import 'admin_background.dart';
 
@@ -94,7 +94,7 @@ class _AdminVotersPageState extends ConsumerState<AdminVotersPage> {
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(
-                  'Cannot determine your role from Firestore.\nError: ${roleAsync.error}',
+                  'Cannot determine your role from profiles.\nError: ${roleAsync.error}',
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -117,11 +117,11 @@ class _AdminVotersPageState extends ConsumerState<AdminVotersPage> {
       );
     }
 
-    final stream = ref
-        .read(firestoreProvider)
-        .collection('users')
-        .where('role', isEqualTo: 'voter')
-        .snapshots();
+    final client = ref.read(supabaseClientProvider);
+    final stream = client
+        .from('profiles')
+        .stream(primaryKey: ['id'])
+        .eq('role', 'voter');
 
     return Scaffold(
       appBar: AppBar(title: const Text('Verify voters')),
@@ -131,7 +131,7 @@ class _AdminVotersPageState extends ConsumerState<AdminVotersPage> {
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 720),
-              child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              child: StreamBuilder<List<Map<String, dynamic>>>(
                 stream: stream,
                 builder: (context, snap) {
                   if (snap.hasError) {
@@ -144,33 +144,32 @@ class _AdminVotersPageState extends ConsumerState<AdminVotersPage> {
                   final query = _searchCtrl.text.trim().toLowerCase();
 
                   final voters =
-                      snap.data!.docs
-                          .map((d) {
-                            final data = d.data();
+                      snap.data!
+                          .map((data) {
                             final isVerified =
-                                (data['isVerified'] as bool?) ??
-                                (data['verified'] as bool?) ??
+                                (data['is_verified'] as bool?) ??
                                 false;
                             final email = (data['email'] as String?) ?? '';
                             final name = (data['name'] as String?) ?? '';
                             final district =
-                                (data['district'] as String?) ?? '';
+                                (data['district_id'] as String?) ?? '';
                             final phone = (data['phone'] as String?) ?? '';
                             final aadhaarMasked =
-                                (data['aadhaarMasked'] as String?) ?? '';
+                                (data['aadhaar_masked'] as String?) ?? '';
                             final verifiedBy =
-                                (data['verifiedBy'] as String?) ?? '';
-                            final verifiedAt = data['verifiedAt'];
-                            final verifiedAtText = verifiedAt is Timestamp
-                                ? verifiedAt.toDate().toIso8601String()
+                                (data['verified_by'] as String?) ?? '';
+                            final verifiedAt = data['verified_at'];
+                            final verifiedAtText = verifiedAt is String
+                                ? verifiedAt
                                 : null;
 
-                            final haystack = '${d.id} $email $name $district'
+                            final id = data['id'].toString();
+                            final haystack = '$id $email $name $district'
                                 .toLowerCase();
                             final matches =
                                 query.isEmpty || haystack.contains(query);
                             return (
-                              d,
+                              id,
                               isVerified,
                               email,
                               name,
@@ -212,7 +211,7 @@ class _AdminVotersPageState extends ConsumerState<AdminVotersPage> {
                       }
 
                       final v = voters[i - 1];
-                      final d = v.$1;
+                      final id = v.$1;
                       final isVerified = v.$2;
                       final email = v.$3;
                       final name = v.$4.isNotEmpty ? v.$4 : '(no name)';
@@ -243,7 +242,7 @@ class _AdminVotersPageState extends ConsumerState<AdminVotersPage> {
                             onPressed: () => _setVerified(
                               context,
                               ref,
-                              uid: d.id,
+                              uid: id,
                               isVerified: !isVerified,
                             ),
                             child: Text(isVerified ? 'Unverify' : 'Verify'),

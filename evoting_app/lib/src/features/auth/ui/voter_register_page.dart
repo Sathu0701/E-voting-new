@@ -170,23 +170,36 @@ class _VoterRegisterPageState extends ConsumerState<VoterRegisterPage> {
         ? null
         : IndiaRegionsService.getStateById(_stateId!);
     final districts = state?.districts ?? const [];
+    final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Register (voter)')),
+      extendBody: true,
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        title: const Text('Register (voter)'),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        forceMaterialTransparency: true,
+      ),
       body: AuthBackground(
         child: SafeArea(
           child: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 520),
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  TextField(
-                    controller: _nameCtrl,
-                    textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(labelText: 'Name'),
-                  ),
+              child: Card(
+                elevation: 8,
+                color: theme.colorScheme.surface.withAlpha(240),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.all(32),
+                  children: [
+                    TextField(
+                      controller: _nameCtrl,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(labelText: 'Name'),
+                    ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: _phoneCtrl,
@@ -207,7 +220,7 @@ class _VoterRegisterPageState extends ConsumerState<VoterRegisterPage> {
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
-                    initialValue: states.any((s) => s.id == _stateId)
+                    value: states.any((s) => s.id == _stateId)
                         ? _stateId
                         : null,
                     decoration: const InputDecoration(labelText: 'State'),
@@ -230,7 +243,7 @@ class _VoterRegisterPageState extends ConsumerState<VoterRegisterPage> {
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
-                    initialValue: districts.any((d) => d.id == _districtId)
+                    value: districts.any((d) => d.id == _districtId)
                         ? _districtId
                         : null,
                     decoration: const InputDecoration(labelText: 'District'),
@@ -264,7 +277,8 @@ class _VoterRegisterPageState extends ConsumerState<VoterRegisterPage> {
                         : () => context.push('/voter-login'),
                     child: const Text('Already registered? Login'),
                   ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

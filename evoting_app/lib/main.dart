@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,17 +12,17 @@ import 'src/core/services/india_regions_service.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  if (!kReleaseMode) {
-    FlutterError.onError = (FlutterErrorDetails details) {
-      FlutterError.dumpErrorToConsole(details);
-      // Extra line to make sure important framework errors are easy to spot in
-      // noisy device logs.
-      debugPrint('FLUTTER_ERROR: ${details.exceptionAsString()}');
-      if (details.stack != null) {
-        debugPrint(details.stack.toString());
-      }
-    };
-  }
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    debugPrint('GLOBAL_ERROR: ${details.exception}');
+    debugPrint('STACKTRACE: ${details.stack}');
+  };
+
+  PlatformDispatcher.instance.onError = (error, stack) {
+    debugPrint('PLATFORM_ERROR: $error');
+    debugPrint('STACKTRACE: $stack');
+    return true;
+  };
 
   debugPrint(
     'EVotingApp starting. DEMO_MODE=$kDemoMode platform=$defaultTargetPlatform isWeb=$kIsWeb',

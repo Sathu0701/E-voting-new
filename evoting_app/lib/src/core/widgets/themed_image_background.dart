@@ -40,7 +40,7 @@ class _ThemedImageBackgroundState extends State<ThemedImageBackground> {
   Widget build(BuildContext context) {
     Widget image = Image.asset(
       widget.imageAssetPath,
-      fit: BoxFit.cover,
+      fit: BoxFit.fill,
       filterQuality: FilterQuality.low,
       errorBuilder: (context, error, stackTrace) {
         return ColoredBox(color: Theme.of(context).colorScheme.surface);

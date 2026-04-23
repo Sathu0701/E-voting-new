@@ -57,8 +57,7 @@ class ElectionsPage extends ConsumerWidget {
                       final electionsStream = client
                           .from('elections')
                           .stream(primaryKey: ['id'])
-                          .eq('region_key', userRegion)
-                          .eq('status', 'active');
+                          .eq('region_key', userRegion);
 
                       return StreamBuilder<List<Map<String, dynamic>>>(
                         stream: electionsStream,
@@ -66,7 +65,7 @@ class ElectionsPage extends ConsumerWidget {
                           if (snap.hasError) return Center(child: Text('Error: ${snap.error}'));
                           if (!snap.hasData) return const Center(child: CircularProgressIndicator());
 
-                          final docs = snap.data!;
+                          final docs = snap.data!.where((d) => d['status'] == 'active').toList();
                           if (docs.isEmpty) {
                             return const Center(
                               child: Padding(

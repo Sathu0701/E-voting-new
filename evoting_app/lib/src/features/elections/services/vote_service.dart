@@ -54,7 +54,7 @@ class _SupabaseVoteService implements VoteService {
   }) async {
     final client = _ref.read(supabaseClientProvider);
     
-    // Instead of Firebase Functions, we call a Supabase RPC or insert directly if allowed by RLS
+    // We call a Supabase RPC or insert directly if allowed by RLS
     // or call an Edge Function using functions.invoke().
     // For now, let's assume an RPC 'cast_vote' exists as per the migration script logic.
     try {

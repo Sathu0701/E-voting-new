@@ -1,6 +1,6 @@
 /// Backend mode switch.
 ///
-/// Default is Firebase mode for real device usage.
+/// Default is Supabase mode for real device usage.
 ///
 /// To force demo mode:
 /// `flutter run --dart-define=DEMO_MODE=true`

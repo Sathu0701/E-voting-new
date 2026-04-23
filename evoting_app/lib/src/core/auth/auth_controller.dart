@@ -26,17 +26,16 @@ class AuthController {
   }
 
   Future<void> signOut() async {
-    final auth = _ref.read(supabaseAuthProvider);
     final uid = kDemoMode
         ? _ref.read(demoAuthUserProvider)?.uid
-        : auth.currentUser?.id;
+        : _ref.read(supabaseAuthProvider).currentUser?.id;
 
     debugPrint('[AuthController] signOut() uid=$uid demo=$kDemoMode');
 
     if (kDemoMode) {
       await _ref.read(demoAuthControllerProvider.notifier).signOut();
     } else {
-      await auth.signOut();
+      await _ref.read(supabaseAuthProvider).signOut();
     }
 
     resetAuthScopedState();
@@ -50,7 +49,8 @@ class AuthController {
         await signOut();
       }
     } else {
-      if (_ref.read(supabaseAuthProvider).currentUser != null) {
+      final auth = _ref.read(supabaseAuthProvider);
+      if (auth.currentUser != null) {
         await signOut();
       }
     }

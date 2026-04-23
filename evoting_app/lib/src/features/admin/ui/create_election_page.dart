@@ -1,11 +1,11 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../core/auth/user_role_providers.dart';
 import '../../../core/services/india_regions_service.dart';
-import '../../../core/firebase/firebase_providers.dart';
+import '../../../core/supabase/supabase_providers.dart';
 import '../../../core/utils/error_utils.dart';
 import '../models/admin_models.dart';
 import '../services/admin_service.dart';
@@ -165,12 +165,6 @@ class _CreateElectionPageState extends ConsumerState<CreateElectionPage> {
         ),
       );
 
-      await ref.read(firestoreProvider).doc('elections/$electionId').set({
-        'country': 'India',
-        'stateId': _stateId,
-        'state': state?.name,
-      }, SetOptions(merge: true));
-
       for (final c in candidates) {
         await svc.addCandidate(
           electionId: electionId,
@@ -191,17 +185,14 @@ class _CreateElectionPageState extends ConsumerState<CreateElectionPage> {
     } catch (e) {
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
-      if (e is FirebaseException &&
-          e.plugin == 'cloud_firestore' &&
-          e.code == 'permission-denied') {
-        final uid = ref.read(firebaseAuthProvider).currentUser?.uid;
+      if (e is PostgrestException && e.code == '42501') {
+        final uid = ref.read(supabaseClientProvider).auth.currentUser?.id;
         messenger.showSnackBar(
           SnackBar(
             content: Text(
               'Permission denied creating election.\n'
-              'This usually means this account is not admin on the server.\n'
-              'Fix: set users/{uid}.role="admin" (operator: node firebase/scripts/promote-admin.js --uid <UID>).'
-              '${uid == null ? '' : '\nUID: $uid'}',
+              'This usually means this account is not admin in profiles.\n'
+              '${uid == null ? '' : '\nID: $uid'}',
             ),
             duration: const Duration(seconds: 8),
           ),
@@ -242,7 +233,7 @@ class _CreateElectionPageState extends ConsumerState<CreateElectionPage> {
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(
-                  'Cannot determine your role from Firestore.\n'
+                  'Cannot determine your role from profiles.\n'
                   'Error: ${roleAsync.error}',
                   textAlign: TextAlign.center,
                 ),
@@ -288,7 +279,7 @@ class _CreateElectionPageState extends ConsumerState<CreateElectionPage> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      initialValue: states.any((s) => s.id == _stateId)
+                      value: states.any((s) => s.id == _stateId)
                           ? _stateId
                           : null,
                       isExpanded: true,
@@ -312,7 +303,7 @@ class _CreateElectionPageState extends ConsumerState<CreateElectionPage> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      initialValue: districts.any((d) => d.id == _districtId)
+                      value: districts.any((d) => d.id == _districtId)
                           ? _districtId
                           : null,
                       isExpanded: true,

@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,7 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/auth/user_role_providers.dart';
 import '../../../core/config/backend_mode.dart';
 import '../../../core/demo/demo_elections.dart';
-import '../../../core/firebase/firebase_providers.dart';
+import '../../../core/supabase/supabase_providers.dart';
 import '../../../core/regions/india_region_models.dart';
 import '../../../core/services/india_regions_service.dart';
 import '../../../core/utils/error_utils.dart';
@@ -140,15 +140,6 @@ class _EditElectionPageState extends ConsumerState<EditElectionPage> {
         ),
       );
 
-      await ref
-          .read(firestoreProvider)
-          .doc('elections/${widget.electionId}')
-          .set({
-            'country': 'India',
-            'stateId': _stateId,
-            'state': state?.name,
-          }, SetOptions(merge: true));
-
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
@@ -190,7 +181,7 @@ class _EditElectionPageState extends ConsumerState<EditElectionPage> {
           child: SafeArea(
             child: Center(
               child: Text(
-                'Cannot determine your role from Firestore.\nError: ${roleAsync.error}',
+                'Cannot determine your role from profiles.\nError: ${roleAsync.error}',
               ),
             ),
           ),
@@ -234,7 +225,7 @@ class _EditElectionPageState extends ConsumerState<EditElectionPage> {
                       ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
-                        initialValue: states.any((s) => s.id == _stateId)
+                        value: states.any((s) => s.id == _stateId)
                             ? _stateId
                             : null,
                         isExpanded: true,
@@ -256,7 +247,7 @@ class _EditElectionPageState extends ConsumerState<EditElectionPage> {
                       ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
-                        initialValue: districts.any((d) => d.id == _districtId)
+                        value: districts.any((d) => d.id == _districtId)
                             ? _districtId
                             : null,
                         isExpanded: true,
@@ -374,11 +365,12 @@ class _EditElectionPageState extends ConsumerState<EditElectionPage> {
       return form();
     }
 
-    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+    return StreamBuilder<List<Map<String, dynamic>>>(
       stream: ref
-          .read(firestoreProvider)
-          .doc('elections/${widget.electionId}')
-          .snapshots(),
+          .read(supabaseClientProvider)
+          .from('elections')
+          .stream(primaryKey: ['id'])
+          .eq('id', widget.electionId),
       builder: (context, snap) {
         if (!snap.hasData) {
           return Scaffold(
@@ -386,15 +378,16 @@ class _EditElectionPageState extends ConsumerState<EditElectionPage> {
             body: const Center(child: CircularProgressIndicator()),
           );
         }
-        final data = snap.data!.data();
-        if (data == null) {
+        if (snap.data!.isEmpty) {
           return Scaffold(
             appBar: AppBar(title: const Text('Edit election')),
             body: const Center(child: Text('Election not found.')),
           );
         }
-        final startTime = data['startTime'] ?? data['startDate'];
-        final endTime = data['endTime'] ?? data['endDate'];
+        final data = snap.data!.first;
+        final startTimeStr = data['start_time'] ?? data['start_date'];
+        final endTimeStr = data['end_time'] ?? data['end_date'];
+        
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _initFromValues(
             title: (data['title'] as String?) ?? widget.electionId,
@@ -403,11 +396,11 @@ class _EditElectionPageState extends ConsumerState<EditElectionPage> {
             district: data['district'] as String?,
             status: (data['status'] as String?) ?? 'draft',
             isActive:
-                (data['isActive'] as bool?) ??
-                (data['isEnabled'] as bool?) ??
+                (data['is_active'] as bool?) ??
+                (data['is_enabled'] as bool?) ??
                 true,
-            startTime: startTime is Timestamp ? startTime.toDate() : null,
-            endTime: endTime is Timestamp ? endTime.toDate() : null,
+            startTime: startTimeStr != null ? DateTime.parse(startTimeStr) : null,
+            endTime: endTimeStr != null ? DateTime.parse(endTimeStr) : null,
           );
           if (mounted) setState(() {});
         });

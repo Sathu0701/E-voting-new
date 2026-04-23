@@ -146,11 +146,11 @@ final adminElectionResultsProvider = StreamProvider.family<List<({String candida
   return client.from('candidates').stream(primaryKey: ['id']).eq('election_id', electionId).asyncMap((candidates) async {
     final results = <({String candidateId, String name, int votes, String? party})>[];
     for (final c in candidates) {
-      final voteRes = await client.from('votes').select('*', const FetchOptions(count: CountOption.exact)).eq('candidate_id', c['id']);
+      final voteRes = await client.from('votes').select('*').eq('candidate_id', c['id']);
       results.add((
         candidateId: c['id'].toString(),
         name: c['name'] ?? '',
-        votes: voteRes.count ?? 0,
+        votes: voteRes.length,
         party: c['party'],
       ));
     }

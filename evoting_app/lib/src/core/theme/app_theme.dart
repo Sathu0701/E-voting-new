@@ -3,8 +3,8 @@ import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
   static ThemeData get light {
-    final cs = ColorScheme.fromSeed(seedColor: Colors.indigo);
-    final fieldRadius = BorderRadius.circular(12);
+    final cs = ColorScheme.fromSeed(seedColor: Colors.blue);
+    final fieldRadius = BorderRadius.circular(16);
 
     return ThemeData(
       useMaterial3: true,

@@ -139,7 +139,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Sign in')),
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        title: const Text('Sign in'),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+      ),
       body: AuthBackground(
         child: SafeArea(
           child: Align(
@@ -159,10 +164,18 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   const SizedBox(height: 8),
                   TextButton(onPressed: () => context.push('/register'), child: const Text('Create an account')),
                   TextButton(onPressed: () => context.push('/admin-login'), child: const Text('Admin sign in')),
-                  const SizedBox(height: 24),
-                  TextField(controller: _phoneCtrl, decoration: const InputDecoration(labelText: 'Phone OTP')),
-                  const SizedBox(height: 12),
-                  OutlinedButton(onPressed: _busy ? null : _startPhoneOtp, child: const Text('Sign in with Phone (OTP)')),
+                  if (!kDemoMode) ...[
+                    const SizedBox(height: 24),
+                    TextField(
+                      controller: _phoneCtrl,
+                      decoration: const InputDecoration(labelText: 'Phone OTP'),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: _busy ? null : _startPhoneOtp,
+                      child: const Text('Sign in with Phone (OTP)'),
+                    ),
+                  ],
                 ],
               ),
             ),

@@ -118,47 +118,61 @@ class _AdminLoginPageState extends ConsumerState<AdminLoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Admin sign in')),
+      extendBody: true,
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        title: const Text('Admin sign in'),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        forceMaterialTransparency: true,
+      ),
       body: AuthBackground(
         child: SafeArea(
           child: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 520),
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  const Text('Admin access only.'),
-                  if (kDemoMode)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 8),
-                      child: Text('Demo admin: admin@gmail.com / admin123'),
+              child: Card(
+                elevation: 8,
+                color: theme.colorScheme.surface.withAlpha(240),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.all(32),
+                  children: [
+                    const Text('Admin access only.'),
+                    if (kDemoMode)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: Text('Demo admin: admin@gmail.com / admin123'),
+                      ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _emailCtrl,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(labelText: 'Admin email'),
                     ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: _emailCtrl,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(labelText: 'Admin email'),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _passCtrl,
-                    obscureText: true,
-                    decoration: const InputDecoration(labelText: 'Password'),
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: _busy ? null : _signInAdmin,
-                    child: _busy
-                        ? const SizedBox(
-                            height: 18,
-                            width: 18,
-                            child: CircularProgressIndicator(),
-                          )
-                        : const Text('Sign in as admin'),
-                  ),
-                ],
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _passCtrl,
+                      obscureText: true,
+                      decoration: const InputDecoration(labelText: 'Password'),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: _busy ? null : _signInAdmin,
+                      child: _busy
+                          ? const SizedBox(
+                              height: 18,
+                              width: 18,
+                              child: CircularProgressIndicator(),
+                            )
+                          : const Text('Sign in as admin'),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

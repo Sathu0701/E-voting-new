@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../core/auth/user_role_providers.dart';
 import '../../../core/auth/auth_controller.dart';
-import '../../../core/firebase/firebase_providers.dart';
+import '../../../core/supabase/supabase_providers.dart';
 import '../../../core/widgets/error_panel.dart';
 import '../../../core/widgets/loading_with_hint.dart';
 import '../services/admin_providers.dart';
@@ -26,7 +26,7 @@ class AdminDashboardPage extends ConsumerWidget {
             child: LoadingWithHint(
               label: 'Loading your admin role…',
               hint:
-                  'If this keeps loading, check internet connection and Firestore rules for users/{uid}.',
+                  'If this keeps loading, check internet connection and Supabase profiles table.',
             ),
           ),
         ),
@@ -43,7 +43,7 @@ class AdminDashboardPage extends ConsumerWidget {
               title: 'Cannot determine your role',
               hint:
                   access.message ??
-                  'This is usually caused by missing/insufficient Firestore rules for users/{uid}.',
+                  'This is usually caused by missing/insufficient permissions in Supabase profiles.',
             ),
           ),
         ),
@@ -60,7 +60,7 @@ class AdminDashboardPage extends ConsumerWidget {
     }
 
     final electionsAsync = ref.watch(adminElectionsProvider);
-    final uid = ref.read(firebaseAuthProvider).currentUser?.uid;
+    final uid = ref.read(supabaseClientProvider).auth.currentUser?.id;
 
     return Scaffold(
       appBar: AppBar(
@@ -101,18 +101,15 @@ class AdminDashboardPage extends ConsumerWidget {
                 loading: () => const LoadingWithHint(
                   label: 'Loading elections…',
                   hint:
-                      'If this keeps loading, check your internet connection and Firestore rules for elections.',
+                      'If this keeps loading, check your internet connection and Supabase tables.',
                 ),
                 error: (e, _) {
-                  final isDenied =
-                      e is FirebaseException &&
-                      e.plugin == 'cloud_firestore' &&
-                      e.code == 'permission-denied';
+                  final isDenied = e is PostgrestException && e.code == '42501';
                   final hint = isDenied
-                      ? 'Firestore denied access to elections. This usually means this account is NOT admin on the server.\n'
-                            'Fix: set users/{uid}.role = "admin" (or run: node firebase/scripts/promote-admin.js --uid <UID>).'
-                            '${uid == null ? '' : '\n\nUID: $uid'}'
-                      : 'Likely causes: offline network, Firestore permission-denied, or missing indexes.';
+                      ? 'Supabase denied access to elections. This usually means this account is NOT admin in profiles.\n'
+                            'Fix: set profiles.role = "admin" for your ID.'
+                            '${uid == null ? '' : '\n\nID: $uid'}'
+                      : 'Likely causes: offline network, Supabase permission-denied, or missing tables.';
 
                   return ErrorPanel(
                     error: e,
@@ -164,8 +161,6 @@ class AdminDashboardPage extends ConsumerWidget {
                                 LayoutBuilder(
                                   builder: (context, constraints) {
                                     final width = constraints.maxWidth;
-                                    // 3-up looks good on tablets; 2-up prevents
-                                    // cramped vertical space on smaller phones.
                                     final crossAxisCount = width < 420 ? 2 : 3;
 
                                     return GridView.count(
@@ -212,8 +207,8 @@ class AdminDashboardPage extends ConsumerWidget {
                       }
 
                       final e = elections[i - 1];
-                      final dates = (e.startDate != null && e.endDate != null)
-                          ? '${_fmtDate(e.startDate!)} → ${_fmtDate(e.endDate!)}'
+                      final dates = (e.startTime != null && e.endTime != null)
+                          ? '${_fmtDate(e.startTime!)} → ${_fmtDate(e.endTime!)}'
                           : null;
                       final lines = <String?>[
                         'District: ${e.district.trim()}',
@@ -245,9 +240,9 @@ class AdminDashboardPage extends ConsumerWidget {
                               ),
                               Chip(
                                 label: Text(
-                                  e.isEnabled ? 'active' : 'inactive',
+                                  e.isActive ? 'active' : 'inactive',
                                 ),
-                                backgroundColor: e.isEnabled
+                                backgroundColor: e.isActive
                                     ? cs.secondaryContainer
                                     : cs.surfaceContainerHighest,
                               ),
@@ -274,7 +269,6 @@ String _fmtDate(DateTime d) {
   return '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
 }
 
-// Stat card widget showing a count with icon and label
 class _StatCard extends ConsumerWidget {
   const _StatCard({
     required this.label,
