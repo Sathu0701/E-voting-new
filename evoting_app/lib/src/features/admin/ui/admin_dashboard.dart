@@ -8,6 +8,7 @@ import '../../../core/auth/auth_controller.dart';
 import '../../../core/supabase/supabase_providers.dart';
 import '../../../core/widgets/error_panel.dart';
 import '../../../core/widgets/loading_with_hint.dart';
+import '../../../core/blockchain/vote_chain_service.dart';
 import '../services/admin_providers.dart';
 import 'admin_background.dart';
 
@@ -66,6 +67,11 @@ class AdminDashboardPage extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Admin'),
         actions: [
+          IconButton(
+            tooltip: 'Verify Blockchain Integrity',
+            icon: const Icon(Icons.link),
+            onPressed: () => _showBlockchainVerify(context, ref),
+          ),
           IconButton(
             tooltip: 'Verify voters',
             onPressed: () => context.push('/admin/voters'),
@@ -264,10 +270,92 @@ class AdminDashboardPage extends ConsumerWidget {
   }
 }
 
+Future<void> _showBlockchainVerify(BuildContext context, WidgetRef ref) async {
+  // Show loading dialog
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => const AlertDialog(
+      title: Text('🔗 Verifying blockchain…'),
+      content: SizedBox(
+        height: 60,
+        child: Center(child: CircularProgressIndicator()),
+      ),
+    ),
+  );
+
+  try {
+    final client = ref.read(supabaseClientProvider);
+    final votes = await client
+        .from('votes')
+        .select('id, election_id, candidate_id, voter_hash, created_at, prev_hash, block_hash')
+        .order('created_at', ascending: true);
+
+    final result = VoteChainService.verifyChain(
+      List<Map<String, dynamic>>.from(votes as List),
+    );
+
+    if (context.mounted) Navigator.pop(context); // close loading
+
+    if (!context.mounted) return;
+    showDialog<void>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(
+              result.isValid ? Icons.verified : Icons.warning_amber_rounded,
+              color: result.isValid ? Colors.green : Colors.red,
+            ),
+            const SizedBox(width: 8),
+            Text(result.isValid ? 'Chain Intact ✅' : 'Tampering Detected ⚠️'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Total votes: ${result.totalBlocks}'),
+            Text('Invalid blocks: ${result.invalidBlocks}'),
+            if (!result.isValid) ...[
+              const SizedBox(height: 8),
+              const Text(
+                'The following vote IDs have broken hashes:',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              ...result.tamperedBlockIds.map(
+                (id) => Text('• $id', style: const TextStyle(fontSize: 12)),
+              ),
+            ],
+            if (result.totalBlocks == 0) ...[
+              const SizedBox(height: 8),
+              const Text('No votes recorded yet.'),
+            ],
+          ],
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  } catch (e) {
+    if (context.mounted) Navigator.pop(context);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Verification error: $e')),
+      );
+    }
+  }
+}
+
 String _fmtDate(DateTime d) {
   String two(int v) => v.toString().padLeft(2, '0');
   return '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
 }
+
 
 class _StatCard extends ConsumerWidget {
   const _StatCard({

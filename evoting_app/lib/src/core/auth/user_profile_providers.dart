@@ -55,9 +55,12 @@ class UserProfile {
 
     final stateName = data['state'] as String?;
     final districtName = data['district'] as String?;
+    
+    // Recovery logic: if IDs are missing, try to find them by name
     final stateId =
         (data['state_id'] as String?) ??
-        IndiaRegionsService.stateIdFromName(stateName ?? '');
+        (stateName != null ? IndiaRegionsService.stateIdFromName(stateName) : null);
+        
     final districtId =
         (data['district_id'] as String?) ??
         (stateId == null || districtName == null

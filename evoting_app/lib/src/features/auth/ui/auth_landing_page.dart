@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../../core/config/backend_mode.dart';
 import '../../../core/auth/auth_controller.dart';
 import 'auth_background.dart';
+import '../../../core/supabase/supabase_providers.dart';
+import '../../../core/blockchain/vote_chain_service.dart';
 
 class AuthLandingPage extends ConsumerWidget {
   const AuthLandingPage({super.key});
@@ -89,14 +91,10 @@ class AuthLandingPage extends ConsumerWidget {
                         },
                       ),
                       _DashboardCard(
-                        title: 'Help',
-                        icon: Icons.help_outline,
+                        title: 'Verify Vote',
+                        icon: Icons.verified_user,
                         color: Colors.pink.shade300,
-                        onTap: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Help section coming soon!')),
-                          );
-                        },
+                        onTap: () => _showVerifyVoteDialog(context, ref),
                       ),
                     ],
                   ),
@@ -105,6 +103,117 @@ class AuthLandingPage extends ConsumerWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  void _showVerifyVoteDialog(BuildContext context, WidgetRef ref) {
+    final receiptCtrl = TextEditingController();
+    final secretCtrl = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Verify Your Vote'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Enter your Receipt ID and Secret to verify your vote is in the blockchain.',
+              style: TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: receiptCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Receipt ID',
+                hintText: 'e.g. ab12...78',
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: secretCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Voter Secret',
+                hintText: 'e.g. 123456',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final receipt = receiptCtrl.text.trim();
+              final secret = secretCtrl.text.trim();
+
+              if (receipt.isEmpty || secret.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Please fill both fields')),
+                );
+                return;
+              }
+
+              // Verification Logic
+              try {
+                final client = ref.read(supabaseClientProvider);
+                // Search for the vote with this block_hash (Receipt ID)
+                final res = await client
+                    .from('votes')
+                    .select('voter_hash, election_id, candidate_id, receipt_hash')
+                    .eq('block_hash', receipt)
+                    .maybeSingle();
+
+                if (!context.mounted) return;
+                Navigator.pop(ctx);
+
+                if (res == null) {
+                  _showResult(context, false, 'Receipt ID not found in blockchain.');
+                  return;
+                }
+
+                // Compute hash with secret and compare
+                final computed = VoteChainService.computeReceiptHash(
+                  voterId: res['voter_hash'],
+                  electionId: res['election_id'],
+                  candidateId: res['candidate_id'],
+                  secret: secret,
+                );
+
+                if (computed == res['receipt_hash']) {
+                  _showResult(context, true, 'Your vote is verified and counted! ✅');
+                } else {
+                  _showResult(context, false, 'Invalid secret for this receipt.');
+                }
+              } catch (e) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Error: $e')),
+                );
+              }
+            },
+            child: const Text('Verify'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showResult(BuildContext context, bool success, String message) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(success ? 'Success' : 'Failed'),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK'),
+          ),
+        ],
       ),
     );
   }

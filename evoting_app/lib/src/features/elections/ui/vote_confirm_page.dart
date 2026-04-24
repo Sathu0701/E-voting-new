@@ -52,7 +52,7 @@ class _VoteConfirmPageState extends ConsumerState<VoteConfirmPage> {
 
     setState(() => _busy = true);
     try {
-      final voteId = await ref
+      final result = await ref
           .read(voteServiceProvider)
           .castVote(
             electionId: widget.electionId,
@@ -60,10 +60,44 @@ class _VoteConfirmPageState extends ConsumerState<VoteConfirmPage> {
           );
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Vote submitted. Receipt: $voteId')),
+
+      // Handle the receipt|secret format
+      final parts = result.split('|');
+      final receiptId = parts[0];
+      final secret = parts.length > 1 ? parts[1] : null;
+
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Vote Submitted! ✅'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Your vote is now secured in the blockchain.'),
+              const SizedBox(height: 16),
+              const Text('Receipt ID:', style: TextStyle(fontWeight: FontWeight.bold)),
+              SelectableText(receiptId, style: const TextStyle(fontSize: 12, color: Colors.blue)),
+              if (secret != null) ...[
+                const SizedBox(height: 12),
+                const Text('Voter Secret:', style: TextStyle(fontWeight: FontWeight.bold)),
+                const Text('SAVE THIS! You need it to verify your vote later.', style: TextStyle(fontSize: 11, color: Colors.red)),
+                SelectableText(secret, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, letterSpacing: 4)),
+              ],
+            ],
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                Navigator.pop(context);
+              },
+              child: const Text('Done'),
+            ),
+          ],
+        ),
       );
-      Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(

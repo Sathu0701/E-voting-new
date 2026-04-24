@@ -108,6 +108,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         if (isOnAuth || state.matchedLocation == '/') return '/admin';
         if (isInVoterArea && !state.matchedLocation.contains('/results')) return '/admin';
       } else if (access.status == UserRoleAccessStatus.voter) {
+        // Allow voters to access /voter-register to complete/fix their profile
+        if (state.matchedLocation == '/voter-register') return null;
+        
         if (isOnAuth || state.matchedLocation == '/') return '/home';
         if (isOnAdmin) return '/home';
       }
