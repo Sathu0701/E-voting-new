@@ -9,7 +9,6 @@ import '../../../core/supabase/supabase_providers.dart';
 import '../../../core/utils/error_utils.dart';
 import '../models/admin_models.dart';
 import '../services/admin_service.dart';
-import 'admin_background.dart';
 
 class CreateElectionPage extends ConsumerStatefulWidget {
   const CreateElectionPage({super.key});
@@ -23,7 +22,9 @@ class _CreateElectionPageState extends ConsumerState<CreateElectionPage> {
   final _nameCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
   String? _stateId;
-  String? _districtId;
+  List<String> _districtIds = [];
+  // 'national' | 'state' | 'district'
+  String _scope = 'district';
   final List<_CandidateDraft> _candidateDrafts = [
     _CandidateDraft(),
     _CandidateDraft(),
@@ -129,23 +130,23 @@ class _CreateElectionPageState extends ConsumerState<CreateElectionPage> {
       return;
     }
 
-    if (_stateId == null || _stateId!.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('State is required.')));
-      return;
+    if (_scope != 'national') {
+      if (_stateId == null || _stateId!.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('State is required.')));
+        return;
+      }
+      if (_scope == 'district' && _districtIds.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('At least one district is required.')));
+        return;
+      }
     }
 
-    if (_districtId == null || _districtId!.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('District is required.')));
-      return;
-    }
-
-    final state = IndiaRegionsService.getStateById(_stateId!);
-    final district = state?.districts.firstWhere(
-      (d) => d.id == _districtId,
+    final state = _scope == 'national' ? null : IndiaRegionsService.getStateById(_stateId ?? '');
+    final primaryDistrictId = _districtIds.isNotEmpty ? _districtIds.first : '';
+    final primaryDistrict = state?.districts.firstWhere(
+      (d) => d.id == primaryDistrictId,
       orElse: () => state.districts.first,
     );
 
@@ -155,9 +156,12 @@ class _CreateElectionPageState extends ConsumerState<CreateElectionPage> {
       final electionId = await svc.createElection(
         AdminElectionDraft(
           title: _nameCtrl.text,
-          stateId: _stateId!,
-          district: district?.name ?? _districtId!,
-          districtId: _districtId,
+          countryId: 'IN',
+          scope: _scope,
+          stateId: _stateId ?? '',
+          district: primaryDistrict?.name ?? primaryDistrictId,
+          districtId: primaryDistrictId.isEmpty ? null : primaryDistrictId,
+          districtIds: _districtIds,
           description: _descCtrl.text,
           startTime: _startTime,
           endTime: _endTime,
@@ -210,258 +214,356 @@ class _CreateElectionPageState extends ConsumerState<CreateElectionPage> {
     final roleAsync = ref.watch(userRoleStreamProvider);
     final role = roleAsync.valueOrNull;
     final states = IndiaRegionsService.getStates();
-    final state = _stateId == null
-        ? null
-        : IndiaRegionsService.getStateById(_stateId!);
+    final state = _stateId == null ? null : IndiaRegionsService.getStateById(_stateId!);
     final districts = state?.districts ?? const [];
+    final accent = const Color(0xFF00F2FF);
 
     if (roleAsync.isLoading && role == null) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Create election')),
-        body: const AdminBackground(
-          child: SafeArea(child: Center(child: CircularProgressIndicator())),
-        ),
-      );
-    }
-
-    if (roleAsync.hasError) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Create election')),
-        body: AdminBackground(
-          child: SafeArea(
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  'Cannot determine your role from profiles.\n'
-                  'Error: ${roleAsync.error}',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
+      return const Scaffold(backgroundColor: Color(0xFF020617), body: Center(child: CircularProgressIndicator()));
     }
 
     if (role != UserRole.admin) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Create election')),
-        body: const AdminBackground(
-          child: SafeArea(
-            child: Center(
-              child: Text('You are not authorized to create elections.'),
-            ),
-          ),
-        ),
-      );
+      return const Scaffold(backgroundColor: Color(0xFF020617), body: Center(child: Text('Unauthorized', style: TextStyle(color: Colors.white))));
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Create election')),
-      body: AdminBackground(
-        child: SafeArea(
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: Form(
-                key: _formKey,
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
+      backgroundColor: const Color(0xFF020617),
+      appBar: AppBar(
+        title: const Text('CREATE ELECTION', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 2, fontSize: 14, color: Colors.white)),
+        backgroundColor: const Color(0xFF020617),
+        elevation: 0,
+        leading: IconButton(icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20), onPressed: () => context.pop()),
+      ),
+      body: SafeArea(
+        child: Form(
+          key: _formKey,
+          child: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+            physics: const BouncingScrollPhysics(),
+            children: [
+              _buildSectionHeader('BASIC CONFIGURATION'),
+              _buildSolidCard(
+                child: Column(
                   children: [
-                    TextFormField(
-                      controller: _nameCtrl,
-                      decoration: const InputDecoration(labelText: 'Title'),
-                      validator: (v) => (v == null || v.trim().isEmpty)
-                          ? 'Title is required'
-                          : null,
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      value: states.any((s) => s.id == _stateId)
-                          ? _stateId
-                          : null,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'State'),
-                      items: states
-                          .map(
-                            (s) => DropdownMenuItem<String>(
-                              value: s.id,
-                              child: Text(s.name),
-                            ),
-                          )
-                          .toList(growable: false),
-                      onChanged: _busy
-                          ? null
-                          : (v) {
-                              setState(() {
-                                _stateId = v;
-                                _districtId = null;
-                              });
-                            },
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      value: districts.any((d) => d.id == _districtId)
-                          ? _districtId
-                          : null,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'District'),
-                      items: districts
-                          .map(
-                            (d) => DropdownMenuItem<String>(
-                              value: d.id,
-                              child: Text(d.name),
-                            ),
-                          )
-                          .toList(growable: false),
-                      onChanged: _busy || state == null
-                          ? null
-                          : (v) => setState(() => _districtId = v),
-                    ),
-                    const SizedBox(height: 12),
-                    SwitchListTile.adaptive(
-                      value: _isActive,
-                      onChanged: _busy
-                          ? null
-                          : (v) => setState(() => _isActive = v),
-                      title: const Text('Active'),
-                      subtitle: const Text(
-                        'If inactive, voters cannot see or vote in this election.',
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    TextFormField(
-                      controller: _descCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Description (optional)',
-                      ),
-                      minLines: 2,
-                      maxLines: 4,
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Candidates',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        TextButton.icon(
-                          onPressed: _busy
-                              ? null
-                              : () {
-                                  setState(() {
-                                    _candidateDrafts.add(_CandidateDraft());
-                                  });
-                                },
-                          icon: const Icon(Icons.add),
-                          label: const Text('Add candidate'),
-                        ),
-                      ],
-                    ),
-                    Text(
-                      'Add at least one candidate now. You can edit more later from Manage candidates.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: 8),
-                    ...List.generate(_candidateDrafts.length, (index) {
-                      final candidate = _candidateDrafts[index];
-                      return Card(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Column(
-                            children: [
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text('Candidate ${index + 1}'),
-                                  IconButton(
-                                    tooltip: 'Remove candidate',
-                                    onPressed:
-                                        _busy || _candidateDrafts.length <= 1
-                                        ? null
-                                        : () {
-                                            setState(() {
-                                              final removed = _candidateDrafts
-                                                  .removeAt(index);
-                                              removed.dispose();
-                                            });
-                                          },
-                                    icon: const Icon(Icons.delete_outline),
-                                  ),
-                                ],
-                              ),
-                              TextFormField(
-                                controller: candidate.nameCtrl,
-                                enabled: !_busy,
-                                decoration: const InputDecoration(
-                                  labelText: 'Candidate name',
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              TextFormField(
-                                controller: candidate.partyCtrl,
-                                enabled: !_busy,
-                                decoration: const InputDecoration(
-                                  labelText: 'Party (optional)',
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    }),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Status: draft',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    ListTile(
-                      title: const Text('Start time'),
-                      subtitle: Text(_fmtDate(_startTime)),
-                      trailing: const Icon(Icons.calendar_today),
-                      onTap: _busy
-                          ? null
-                          : () async {
-                              final picked = await _pickDateTime(_startTime);
-                              if (picked == null) return;
-                              setState(() => _startTime = picked);
-                            },
-                    ),
-                    const Divider(),
-                    ListTile(
-                      title: const Text('End time'),
-                      subtitle: Text(_fmtDate(_endTime)),
-                      trailing: const Icon(Icons.calendar_today),
-                      onTap: _busy
-                          ? null
-                          : () async {
-                              final picked = await _pickDateTime(_endTime);
-                              if (picked == null) return;
-                              setState(() => _endTime = picked);
-                            },
-                    ),
-                    const SizedBox(height: 24),
-                    FilledButton(
-                      onPressed: _busy ? null : _submit,
-                      child: _busy
-                          ? const SizedBox(
-                              height: 18,
-                              width: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('Create'),
-                    ),
+                    _buildOutlinedField(controller: _nameCtrl, label: 'Election Title', hint: 'e.g. Lok Sabha 2026', icon: Icons.title_rounded),
+                    const SizedBox(height: 20),
+                    _buildOutlinedField(controller: _descCtrl, label: 'Description', hint: 'Enter election details...', icon: Icons.description_rounded, maxLines: 3),
                   ],
                 ),
               ),
-            ),
+              
+              const SizedBox(height: 32),
+              _buildSectionHeader('REGIONAL SCOPE'),
+              _buildSolidCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Scope selector
+                    const Text('Election Level', style: TextStyle(color: Colors.white60, fontSize: 12, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        for (final entry in [
+                          ('national', Icons.public_rounded, 'National'),
+                          ('state', Icons.map_rounded, 'State'),
+                          ('district', Icons.location_city_rounded, 'District'),
+                        ])
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () => setState(() {
+                                _scope = entry.$1;
+                                _districtIds.clear();
+                              }),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 200),
+                                margin: const EdgeInsets.only(right: 6),
+                                padding: const EdgeInsets.symmetric(vertical: 10),
+                                decoration: BoxDecoration(
+                                  color: _scope == entry.$1
+                                      ? const Color(0xFF00F2FF)
+                                      : Colors.black.withOpacity(0.2),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: _scope == entry.$1
+                                        ? const Color(0xFF00F2FF)
+                                        : Colors.white10,
+                                  ),
+                                ),
+                                child: Column(
+                                  children: [
+                                    Icon(entry.$2,
+                                        size: 18,
+                                        color: _scope == entry.$1 ? Colors.black : Colors.white54),
+                                    const SizedBox(height: 4),
+                                    Text(entry.$3,
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          color: _scope == entry.$1 ? Colors.black : Colors.white54,
+                                        )),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+
+                    // Country (always shown)
+                    const SizedBox(height: 20),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.2),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.white10),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.flag_rounded, color: Colors.white38, size: 20),
+                          const SizedBox(width: 12),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Country', style: TextStyle(color: Colors.white38, fontSize: 10, fontWeight: FontWeight.w700)),
+                              const SizedBox(height: 2),
+                              const Text('India', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600)),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // State (hidden for National)
+                    if (_scope != 'national') ...[
+                      const SizedBox(height: 20),
+                      _buildSolidDropdown<String>(
+                        value: _stateId,
+                        label: 'State Jurisdiction',
+                        items: states.map((s) => DropdownMenuItem(value: s.id, child: Text(s.name))).toList(),
+                        onChanged: (v) => setState(() { _stateId = v; _districtIds.clear(); }),
+                      ),
+                    ],
+
+                    // Districts (only for District scope)
+                    if (_scope == 'district') ...[
+                      const SizedBox(height: 20),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('District Constituencies', style: TextStyle(color: Colors.white60, fontSize: 12, fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 8),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withOpacity(0.2),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: Colors.white10),
+                            ),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: districts.map((d) {
+                                final isSelected = _districtIds.contains(d.id);
+                                return FilterChip(
+                                  label: Text(d.name, style: TextStyle(fontSize: 12, color: isSelected ? Colors.black : Colors.white70)),
+                                  selected: isSelected,
+                                  selectedColor: const Color(0xFF00F2FF),
+                                  backgroundColor: Colors.white.withOpacity(0.05),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: const BorderSide(color: Colors.transparent)),
+                                  showCheckmark: false,
+                                  onSelected: (selected) {
+                                    setState(() {
+                                      if (selected) { _districtIds.add(d.id); }
+                                      else { _districtIds.remove(d.id); }
+                                    });
+                                  },
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 32),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _buildSectionHeader('CANDIDATES'),
+                  TextButton.icon(
+                    onPressed: () => setState(() => _candidateDrafts.add(_CandidateDraft())),
+                    icon: Icon(Icons.add_circle_outline_rounded, color: accent, size: 18),
+                    label: Text('ADD NEW', style: TextStyle(color: accent, fontWeight: FontWeight.w900, fontSize: 12)),
+                  ),
+                ],
+              ),
+              ...List.generate(_candidateDrafts.length, (index) => _buildCandidateEntry(index)),
+
+              const SizedBox(height: 32),
+              _buildSectionHeader('ELECTION TIMELINE'),
+              _buildSolidCard(
+                child: Column(
+                  children: [
+                    _buildTimePickerTile('START TIME', _startTime, () async {
+                      final p = await _pickDateTime(_startTime);
+                      if (p != null) setState(() => _startTime = p);
+                    }),
+                    const Divider(color: Colors.white10),
+                    _buildTimePickerTile('END TIME', _endTime, () async {
+                      final p = await _pickDateTime(_endTime);
+                      if (p != null) setState(() => _endTime = p);
+                    }),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 32),
+              _buildSolidCard(
+                child: SwitchListTile.adaptive(
+                  activeColor: accent,
+                  contentPadding: EdgeInsets.zero,
+                  value: _isActive,
+                  onChanged: (v) => setState(() => _isActive = v),
+                  title: const Text('DEPLOY IMMEDIATELY', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14)),
+                  subtitle: const Text('Visible to voters upon creation', style: TextStyle(color: Colors.white38, fontSize: 11)),
+                ),
+              ),
+
+              const SizedBox(height: 40),
+              SizedBox(
+                height: 56,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: accent,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
+                  onPressed: _busy ? null : _submit,
+                  child: _busy
+                      ? const CircularProgressIndicator(color: Colors.black)
+                      : const Text('PUBLISH ELECTION', style: TextStyle(color: Colors.black, fontWeight: FontWeight.w900, letterSpacing: 1)),
+                ),
+              ),
+              const SizedBox(height: 60),
+            ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildSectionHeader(String title) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 12),
+      child: Text(title, style: const TextStyle(color: Colors.white38, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+    );
+  }
+
+  Widget _buildSolidCard({required Widget child}) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0F172A),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withOpacity(0.05)),
+      ),
+      child: child,
+    );
+  }
+
+  Widget _buildOutlinedField({required TextEditingController controller, required String label, required String hint, required IconData icon, int maxLines = 1}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(color: Colors.white60, fontSize: 12, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        TextFormField(
+          controller: controller,
+          maxLines: maxLines,
+          style: const TextStyle(color: Colors.white, fontSize: 15),
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: const TextStyle(color: Colors.white24),
+            prefixIcon: Icon(icon, color: Colors.white38, size: 20),
+            filled: true,
+            fillColor: Colors.black.withOpacity(0.2),
+            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Colors.white10)),
+            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF00F2FF))),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSolidDropdown<T>({required T? value, required String label, required List<DropdownMenuItem<T>> items, required ValueChanged<T?> onChanged}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(color: Colors.white60, fontSize: 12, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<T>(
+          value: value,
+          items: items,
+          onChanged: onChanged,
+          dropdownColor: const Color(0xFF0F172A),
+          style: const TextStyle(color: Colors.white, fontSize: 15),
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: Colors.black.withOpacity(0.2),
+            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Colors.white10)),
+            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF00F2FF))),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCandidateEntry(int index) {
+    final candidate = _candidateDrafts[index];
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0F172A),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withOpacity(0.05)),
+      ),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('CANDIDATE #${index + 1}', style: const TextStyle(color: Color(0xFF00F2FF), fontSize: 10, fontWeight: FontWeight.w900)),
+              if (_candidateDrafts.length > 1)
+                IconButton(
+                  onPressed: () => setState(() => _candidateDrafts.removeAt(index).dispose()),
+                  icon: const Icon(Icons.remove_circle_outline_rounded, color: Colors.redAccent, size: 18),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _buildOutlinedField(controller: candidate.nameCtrl, label: 'Full Name', hint: 'Candidate Legal Name', icon: Icons.person_rounded),
+          const SizedBox(height: 16),
+          _buildOutlinedField(controller: candidate.partyCtrl, label: 'Party Affiliation', hint: 'Optional Party Name', icon: Icons.flag_rounded),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTimePickerTile(String label, DateTime value, VoidCallback onTap) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      onTap: onTap,
+      title: Text(label, style: const TextStyle(color: Colors.white60, fontSize: 10, fontWeight: FontWeight.w900)),
+      subtitle: Text(_fmtDate(value), style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+      trailing: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(color: Colors.white.withOpacity(0.05), borderRadius: BorderRadius.circular(8)),
+        child: const Icon(Icons.calendar_month_rounded, color: Color(0xFF00F2FF), size: 20),
       ),
     );
   }

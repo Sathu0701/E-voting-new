@@ -189,9 +189,11 @@ class _SupabaseAdminService implements AdminService {
     final res = await _client.from('elections').insert({
       'title': draft.title.trim(),
       'description': draft.description?.trim(),
-      'state_id': draft.stateId,
-      'district_id': districtId,
-      'district_ids': draft.districtIds,
+      'country_id': draft.countryId,
+      'scope': draft.scope,
+      'state_id': draft.scope == 'national' ? null : draft.stateId,
+      'district_id': draft.scope == 'district' ? districtId : null,
+      'district_ids': draft.scope == 'district' ? draft.districtIds : [],
       'status': 'draft',
       'scope': draft.scope,
       'start_date': draft.startDate.toIso8601String(),
@@ -213,8 +215,11 @@ class _SupabaseAdminService implements AdminService {
     await _client.from('elections').update({
       'title': draft.title.trim(),
       'description': draft.description?.trim(),
-      'state_id': draft.stateId,
-      'district_id': districtId,
+      'country_id': draft.countryId,
+      'scope': draft.scope,
+      'state_id': draft.scope == 'national' ? null : draft.stateId,
+      'district_id': draft.scope == 'district' ? districtId : null,
+      'district_ids': draft.scope == 'district' ? draft.districtIds : [],
       'start_date': draft.startDate.toIso8601String(),
       'end_date': draft.endDate.toIso8601String(),
     }).eq('id', electionId);

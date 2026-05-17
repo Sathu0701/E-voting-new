@@ -61,6 +61,62 @@ class ElectionDetailPage extends ConsumerWidget {
                   final now = DateTime.now();
                   final timeOk = start != null && end != null && !now.isBefore(start) && !now.isAfter(end);
                   
+                  final myStateId = profile?.stateId;
+                  final myDistrictId = profile?.districtId;
+                  final regionKeys = profile?.regionKeys ?? [];
+                  
+                  final electionStateId = data['state_id'] as String?;
+                  final electionDistrictIds = (data['district_ids'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [];
+                  final electionDistrictId = data['district_id'] as String?;
+
+                  bool isEligible = true;
+                  if (role == UserRole.voter) {
+                    if (myStateId != null) {
+                      if (electionStateId != null && myStateId != electionStateId) {
+                        isEligible = false;
+                      } else if (electionDistrictIds.isNotEmpty) {
+                        isEligible = myDistrictId != null && electionDistrictIds.contains(myDistrictId);
+                      } else if (electionDistrictId != null && electionDistrictId.isNotEmpty) {
+                        isEligible = myDistrictId != null && myDistrictId == electionDistrictId;
+                      } else {
+                        isEligible = true; // State-wide or national
+                      }
+                    } else if (regionKeys.isNotEmpty) {
+                       final targetKeys = <String>{};
+                       if (electionStateId != null) {
+                         targetKeys.add('IN_$electionStateId');
+                         if (electionDistrictIds.isNotEmpty) {
+                           for (final did in electionDistrictIds) targetKeys.add('IN_${electionStateId}_$did');
+                         } else if (electionDistrictId != null && electionDistrictId.isNotEmpty) {
+                           targetKeys.add('IN_${electionStateId}_$electionDistrictId');
+                         }
+                       } else {
+                         targetKeys.add('IN'); // National
+                       }
+
+                       if (electionDistrictIds.isNotEmpty || (electionDistrictId != null && electionDistrictId.isNotEmpty)) {
+                         bool hasDistrictMatch = false;
+                         for (final rk in regionKeys) {
+                           if (targetKeys.contains(rk) && rk.split('_').length >= 3) {
+                             hasDistrictMatch = true;
+                             break;
+                           }
+                         }
+                         isEligible = hasDistrictMatch;
+                       } else if (electionStateId != null) {
+                         isEligible = regionKeys.contains('IN_$electionStateId');
+                       } else {
+                         isEligible = true; // National
+                       }
+                    } else {
+                      isEligible = false;
+                    }
+                  }
+
+                  if (!isEligible) {
+                    return const Center(child: Text('You are not eligible to participate in this election.'));
+                  }
+                  
                   return StreamBuilder<List<Map<String, dynamic>>>(
                     stream: client.from('candidates').stream(primaryKey: ['id']).eq('election_id', electionId),
                     builder: (context, candSnap) {

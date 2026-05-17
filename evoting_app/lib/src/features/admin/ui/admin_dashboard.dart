@@ -7,10 +7,9 @@ import '../../../core/auth/user_role_providers.dart';
 import '../../../core/auth/auth_controller.dart';
 import '../../../core/supabase/supabase_providers.dart';
 import '../../../core/widgets/error_panel.dart';
-import '../../../core/widgets/loading_with_hint.dart';
 import '../../../core/blockchain/vote_chain_service.dart';
+import '../../../core/widgets/loading_with_hint.dart';
 import '../services/admin_providers.dart';
-import 'admin_background.dart';
 
 class AdminDashboardPage extends ConsumerWidget {
   const AdminDashboardPage({super.key});
@@ -18,250 +17,259 @@ class AdminDashboardPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final access = ref.watch(userRoleAccessStateProvider);
+    final accentColor = const Color(0xFF00F2FF); // Electric Cyan
 
     if (access.status == UserRoleAccessStatus.loading) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Admin')),
-        body: const AdminBackground(
-          child: SafeArea(
-            child: LoadingWithHint(
-              label: 'Loading your admin role…',
-              hint:
-                  'If this keeps loading, check internet connection and Supabase profiles table.',
-            ),
-          ),
-        ),
-      );
-    }
-
-    if (access.status == UserRoleAccessStatus.error) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Admin')),
-        body: AdminBackground(
-          child: SafeArea(
-            child: ErrorPanel(
-              error: access.error ?? StateError(access.message ?? 'Role error'),
-              title: 'Cannot determine your role',
-              hint:
-                  access.message ??
-                  'This is usually caused by missing/insufficient permissions in Supabase profiles.',
-            ),
-          ),
-        ),
-      );
-    }
-
-    if (access.status != UserRoleAccessStatus.admin) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) context.go('/home');
-      });
       return const Scaffold(
-        body: SafeArea(child: Center(child: CircularProgressIndicator())),
+        backgroundColor: Color(0xFF020617),
+        body: LoadingWithHint(label: 'Loading Authority...', hint: 'Establishing secure session...'),
       );
+    }
+
+    if (access.status == UserRoleAccessStatus.error || access.status != UserRoleAccessStatus.admin) {
+       if (access.status != UserRoleAccessStatus.admin) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => context.go('/home'));
+       }
+       return const Scaffold(backgroundColor: Color(0xFF020617), body: Center(child: CircularProgressIndicator()));
     }
 
     final electionsAsync = ref.watch(adminElectionsProvider);
-    final uid = ref.read(supabaseClientProvider).auth.currentUser?.id;
 
     return Scaffold(
+      backgroundColor: const Color(0xFF020617),
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        title: const Text('Admin'),
+        title: const Text('ADMIN', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 2, color: Colors.white, fontSize: 16)),
+        backgroundColor: Colors.transparent,
+        centerTitle: false,
+        elevation: 0,
         actions: [
+          _buildActionBtn(Icons.verified_user_rounded, 'Voters', () => context.push('/admin/voters')),
+          _buildActionBtn(Icons.link_rounded, 'Blockchain', () => _showBlockchainVerify(context, ref)),
           IconButton(
-            tooltip: 'Verify Blockchain Integrity',
-            icon: const Icon(Icons.link),
-            onPressed: () => _showBlockchainVerify(context, ref),
-          ),
-          IconButton(
-            tooltip: 'Verify voters',
-            onPressed: () => context.push('/admin/voters'),
-            icon: const Icon(Icons.verified_user_outlined),
-          ),
-          IconButton(
-            tooltip: 'Create election',
-            onPressed: () => context.push('/admin/create-election'),
-            icon: const Icon(Icons.add),
-          ),
-          IconButton(
-            tooltip: 'Sign out',
+            icon: const Icon(Icons.power_settings_new_rounded, color: Colors.redAccent),
             onPressed: () async {
               await ref.read(authControllerProvider).signOut();
               if (context.mounted) context.go('/auth');
             },
-            icon: const Icon(Icons.logout),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton(
+        backgroundColor: accentColor,
+        onPressed: () => context.push('/admin/create-election'),
+        child: const Icon(Icons.add_rounded, color: Colors.black, size: 32),
+      ),
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: Container(
+              decoration: const BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment(-0.8, -0.6),
+                  radius: 1.2,
+                  colors: [Color(0xFF1E293B), Color(0xFF020617)],
+                ),
+              ),
+            ),
+          ),
+          
+          SafeArea(
+            child: electionsAsync.when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (e, _) => Center(child: Text('Error: $e', style: const TextStyle(color: Colors.white))),
+              data: (elections) {
+                return CustomScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('DASHBOARD OVERVIEW', style: TextStyle(color: accentColor, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 2)),
+                                    const SizedBox(height: 4),
+                                    const Text('Live Analytics', style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800)),
+                                  ],
+                                ),
+                                _PulsingAnalyticsButton(onTap: () => context.push('/admin/results')),
+                              ],
+                            ),
+                            const SizedBox(height: 32),
+                            _buildPremiumStatsGrid(ref),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+                        child: Row(
+                          children: [
+                            const Text('ACTIVE ELECTIONS', style: TextStyle(color: Colors.white38, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 2)),
+                            const SizedBox(width: 12),
+                            Expanded(child: Divider(color: Colors.white.withOpacity(0.05))),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                      sliver: SliverList(
+                        delegate: SliverChildBuilderDelegate(
+                          (context, index) => _buildCrispElectionCard(context, elections[index]),
+                          childCount: elections.length,
+                        ),
+                      ),
+                    ),
+                    const SliverToBoxAdapter(child: SizedBox(height: 100)),
+                  ],
+                );
+              },
+            ),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.push('/admin/create-election'),
-        icon: const Icon(Icons.add),
-        label: const Text('Create election'),
+    );
+  }
+
+  Widget _buildActionBtn(IconData icon, String label, VoidCallback onTap) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.03),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.white.withOpacity(0.05)),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, size: 18, color: Colors.white70),
+              const SizedBox(width: 8),
+              Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600)),
+            ],
+          ),
+        ),
       ),
-      body: AdminBackground(
-        child: SafeArea(
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: electionsAsync.when(
-                loading: () => const LoadingWithHint(
-                  label: 'Loading elections…',
-                  hint:
-                      'If this keeps loading, check your internet connection and Supabase tables.',
+    );
+  }
+
+  Widget _buildPremiumStatsGrid(WidgetRef ref) {
+    final voters = ref.watch(adminTotalVotersProvider);
+    final votes = ref.watch(adminTotalVotesProvider);
+    final active = ref.watch(adminActiveElectionsCountProvider);
+
+    return GridView.count(
+      crossAxisCount: 3,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      mainAxisSpacing: 12,
+      crossAxisSpacing: 12,
+      childAspectRatio: 1,
+      children: [
+        _buildPremiumStatCard('VOTERS', voters, Icons.people_alt_rounded, const Color(0xFF00F2FF)),
+        _buildPremiumStatCard('VOTES', votes, Icons.how_to_vote_rounded, const Color(0xFFBC00FF)),
+        _buildPremiumStatCard('ACTIVE', active, Icons.bolt_rounded, const Color(0xFFFFD700)),
+      ],
+    );
+  }
+
+  Widget _buildPremiumStatCard(String label, AsyncValue<int> value, IconData icon, Color color) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.03),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withOpacity(0.05)),
+        boxShadow: [
+          BoxShadow(color: color.withOpacity(0.05), blurRadius: 20, offset: const Offset(0, 10)),
+        ],
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, color: color, size: 18),
+          const SizedBox(height: 12),
+          value.when(
+            data: (v) => FittedBox(child: Text(v.toString(), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900))),
+            loading: () => const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+            error: (_, __) => const Text('—', style: TextStyle(color: Colors.white38)),
+          ),
+          const SizedBox(height: 4),
+          Text(label, style: TextStyle(color: color.withOpacity(0.5), fontSize: 8, fontWeight: FontWeight.w800, letterSpacing: 1)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCrispElectionCard(BuildContext context, dynamic election) {
+    final isLive = election.status == 'active';
+    final accent = isLive ? const Color(0xFF00F2FF) : Colors.white24;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: InkWell(
+        onTap: () => context.push('/admin/elections/${election.id}'),
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.02),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colors.white.withOpacity(0.05)),
+          ),
+          child: IntrinsicHeight(
+            child: Row(
+              children: [
+                Container(
+                  width: 4,
+                  margin: const EdgeInsets.symmetric(vertical: 16),
+                  decoration: BoxDecoration(
+                    color: accent,
+                    borderRadius: const BorderRadius.horizontal(right: Radius.circular(4)),
+                    boxShadow: [if (isLive) BoxShadow(color: accent.withOpacity(0.5), blurRadius: 8)],
+                  ),
                 ),
-                error: (e, _) {
-                  final isDenied = e is PostgrestException && e.code == '42501';
-                  final hint = isDenied
-                      ? 'Supabase denied access to elections. This usually means this account is NOT admin in profiles.\n'
-                            'Fix: set profiles.role = "admin" for your ID.'
-                            '${uid == null ? '' : '\n\nID: $uid'}'
-                      : 'Likely causes: offline network, Supabase permission-denied, or missing tables.';
-
-                  return ErrorPanel(
-                    error: e,
-                    title: 'Cannot load elections',
-                    hint: hint,
-                  );
-                },
-                data: (elections) {
-                  return ListView.separated(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: elections.length + 1,
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(height: 12),
-                    itemBuilder: (context, i) {
-                      if (i == 0) {
-                        // Stats dashboard
-                        final votersAsync = ref.watch(adminTotalVotersProvider);
-                        final votesAsync = ref.watch(adminTotalVotesProvider);
-                        final activeAsync = ref.watch(
-                          adminActiveElectionsCountProvider,
-                        );
-
-                        return Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Text(
-                                      'Dashboard',
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.titleMedium,
-                                    ),
-                                    if (elections.isNotEmpty) ...[
-                                      FilledButton.tonal(
-                                        onPressed: () =>
-                                            context.push('/admin/results'),
-                                        child: const Text('View Results'),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                                const SizedBox(height: 16),
-                                LayoutBuilder(
-                                  builder: (context, constraints) {
-                                    final width = constraints.maxWidth;
-                                    final crossAxisCount = width < 420 ? 2 : 3;
-
-                                    return GridView.count(
-                                      crossAxisCount: crossAxisCount,
-                                      shrinkWrap: true,
-                                      physics:
-                                          const NeverScrollableScrollPhysics(),
-                                      mainAxisSpacing: 8,
-                                      crossAxisSpacing: 8,
-                                      childAspectRatio: width < 420
-                                          ? 1.15
-                                          : 0.95,
-                                      children: [
-                                        _StatCard(
-                                          label: 'Voters',
-                                          valueAsync: votersAsync,
-                                          icon: Icons.people,
-                                        ),
-                                        _StatCard(
-                                          label: 'Votes Cast',
-                                          valueAsync: votesAsync,
-                                          icon: Icons.how_to_vote,
-                                        ),
-                                        _StatCard(
-                                          label: 'Active',
-                                          valueAsync: activeAsync,
-                                          icon: Icons.event_available,
-                                        ),
-                                      ],
-                                    );
-                                  },
-                                ),
-                                const SizedBox(height: 12),
-                                Text(
-                                  elections.isEmpty
-                                      ? 'No elections yet. Create one to get started.'
-                                      : 'Elections listed below',
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      }
-
-                      final e = elections[i - 1];
-                      final dates = (e.startTime != null && e.endTime != null)
-                          ? '${_fmtDate(e.startTime!)} → ${_fmtDate(e.endTime!)}'
-                          : null;
-                      final lines = <String?>[
-                        'District: ${e.district.trim()}',
-                        if (dates != null) 'Time: $dates',
-                        (e.description?.isNotEmpty ?? false)
-                            ? e.description
-                            : null,
-                      ];
-
-                      final cs = Theme.of(context).colorScheme;
-                      final (statusLabel, statusBg) = switch (e.status) {
-                        'active' => ('active', cs.primaryContainer),
-                        'ended' => ('ended', cs.errorContainer),
-                        _ => ('draft', cs.surfaceContainerHighest),
-                      };
-
-                      return Card(
-                        child: ListTile(
-                          title: Text(e.title),
-                          subtitle: Text(lines.whereType<String>().join('\n')),
-                          isThreeLine: true,
-                          trailing: Wrap(
-                            spacing: 8,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Chip(
-                                label: Text(statusLabel),
-                                backgroundColor: statusBg,
-                              ),
-                              Chip(
-                                label: Text(
-                                  e.isActive ? 'active' : 'inactive',
-                                ),
-                                backgroundColor: e.isActive
-                                    ? cs.secondaryContainer
-                                    : cs.surfaceContainerHighest,
-                              ),
-                              const Icon(Icons.chevron_right),
-                            ],
-                          ),
-                          onTap: () => context.push('/admin/elections/${e.id}'),
+                const SizedBox(width: 20),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(isLive ? 'LIVE' : 'ARCHIVED', style: TextStyle(color: accent, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+                            const Spacer(),
+                            Icon(Icons.location_on_rounded, size: 12, color: Colors.white.withOpacity(0.3)),
+                            const SizedBox(width: 4),
+                            Text(election.district.toUpperCase(), style: TextStyle(color: Colors.white38, fontSize: 10, fontWeight: FontWeight.w700)),
+                          ],
                         ),
-                      );
-                    },
-                  );
-                },
-              ),
+                        const SizedBox(height: 8),
+                        Text(election.title, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 4),
+                        Text(election.description ?? 'No description provided', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 13)),
+                      ],
+                    ),
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: Colors.white.withOpacity(0.1)),
+                const SizedBox(width: 16),
+              ],
             ),
           ),
         ),
@@ -270,8 +278,58 @@ class AdminDashboardPage extends ConsumerWidget {
   }
 }
 
+class _PulsingAnalyticsButton extends StatefulWidget {
+  final VoidCallback onTap;
+  const _PulsingAnalyticsButton({required this.onTap});
+
+  @override
+  State<_PulsingAnalyticsButton> createState() => _PulsingAnalyticsButtonState();
+}
+
+class _PulsingAnalyticsButtonState extends State<_PulsingAnalyticsButton> with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _animation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 1500))..repeat(reverse: true);
+    _animation = Tween<double>(begin: 0.0, end: 1.0).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _animation,
+      builder: (context, child) {
+        return InkWell(
+          onTap: widget.onTap,
+          borderRadius: BorderRadius.circular(30),
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.05),
+              shape: BoxShape.circle,
+              border: Border.all(color: const Color(0xFF00F2FF).withOpacity(0.3 + (0.4 * _animation.value))),
+              boxShadow: [
+                BoxShadow(color: const Color(0xFF00F2FF).withOpacity(0.4 * _animation.value), blurRadius: 15 * _animation.value, spreadRadius: 2 * _animation.value),
+              ],
+            ),
+            child: const Icon(Icons.analytics_rounded, color: Color(0xFF00F2FF), size: 28),
+          ),
+        );
+      },
+    );
+  }
+}
+
 Future<void> _showBlockchainVerify(BuildContext context, WidgetRef ref) async {
-  // Show loading dialog
   showDialog<void>(
     context: context,
     barrierDismissible: false,
@@ -295,7 +353,7 @@ Future<void> _showBlockchainVerify(BuildContext context, WidgetRef ref) async {
       List<Map<String, dynamic>>.from(votes as List),
     );
 
-    if (context.mounted) Navigator.pop(context); // close loading
+    if (context.mounted) Navigator.pop(context);
 
     if (!context.mounted) return;
     showDialog<void>(
@@ -348,59 +406,5 @@ Future<void> _showBlockchainVerify(BuildContext context, WidgetRef ref) async {
         SnackBar(content: Text('Verification error: $e')),
       );
     }
-  }
-}
-
-String _fmtDate(DateTime d) {
-  String two(int v) => v.toString().padLeft(2, '0');
-  return '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
-}
-
-
-class _StatCard extends ConsumerWidget {
-  const _StatCard({
-    required this.label,
-    required this.valueAsync,
-    required this.icon,
-  });
-  final String label;
-  final AsyncValue<int> valueAsync;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final textTheme = Theme.of(context).textTheme;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 22),
-            const SizedBox(height: 6),
-            valueAsync.when(
-              data: (value) => FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(value.toString(), style: textTheme.headlineSmall),
-              ),
-              loading: () => const SizedBox(
-                height: 20,
-                width: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-              error: (_, _) => const Text('—'),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: textTheme.labelSmall,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }

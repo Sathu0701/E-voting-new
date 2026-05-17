@@ -8,6 +8,8 @@ class AdminElection {
     required this.stateId,
     required this.district,
     required this.isActive,
+    this.countryId = 'IN',
+    this.scope = 'district',
     this.districtId,
     this.districtIds = const <String>[],
     this.targetRegions = const <String>[],
@@ -18,6 +20,8 @@ class AdminElection {
   final String id;
   final String title;
   final String? description;
+  final String countryId;
+  final String scope;
   final String stateId;
   final String? districtId;
   final List<String> districtIds;
@@ -42,17 +46,20 @@ class AdminElectionDraft {
     required this.startTime,
     required this.endTime,
     required this.isActive,
+    this.countryId = 'IN',
+    this.scope = 'district',
     this.districtId,
     this.districtIds = const <String>[],
-    this.scope = 'district',
     this.description,
   });
   final String title;
   final String? description;
+  final String countryId;
   final String stateId;
   final String district;
   final String? districtId;
   final List<String> districtIds;
+  /// 'national' | 'state' | 'district'
   final String scope;
   final DateTime startTime;
   final DateTime endTime;

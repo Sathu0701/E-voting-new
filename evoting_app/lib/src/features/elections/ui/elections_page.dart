@@ -57,10 +57,48 @@ class _ElectionsPageState extends ConsumerState<ElectionsPage> {
         
         if (!snap.hasData) return const Center(child: CircularProgressIndicator());
 
-        // Filter: Show elections that match user region OR show ALL if user has no region set
+        // Derive voter's location from whichever fields are available
+        final myStateId = profile?.stateId;
+        final myDistrictId = profile?.districtId;
+        final myCountryId = 'IN'; // All voters are India-based for now
+
         final docs = snap.data!.where((d) {
-          if (regionKeys.isEmpty) return true; // Show all to users without region info
-          return regionKeys.contains(d['region_key']);
+          final scope = d['scope'] as String? ?? 'district';
+          final electionCountryId = d['country_id'] as String?;
+          final electionStateId = d['state_id'] as String?;
+          final electionDistrictIds = (d['district_ids'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .where((e) => e.isNotEmpty)
+              .toList() ?? [];
+          final electionDistrictId = d['district_id'] as String?;
+
+          // National election → show to all voters of matching country
+          if (scope == 'national') {
+            if (electionCountryId == null || electionCountryId.isEmpty) return true;
+            return myCountryId == electionCountryId;
+          }
+
+          // State-wide election
+          if (scope == 'state') {
+            if (myStateId == null) return true; // No profile data → show
+            if (electionStateId == null || electionStateId.isEmpty) return true;
+            return myStateId == electionStateId;
+          }
+
+          // District election (default)
+          final hasStateRestriction = electionStateId != null && electionStateId.isNotEmpty;
+          final hasDistrictRestriction = electionDistrictIds.isNotEmpty ||
+              (electionDistrictId != null && electionDistrictId.isNotEmpty);
+
+          if (!hasStateRestriction && !hasDistrictRestriction) return true;
+          if (myStateId == null) return true;
+          if (hasStateRestriction && myStateId != electionStateId) return false;
+          if (!hasDistrictRestriction) return true;
+          if (myDistrictId == null) return true;
+          if (electionDistrictIds.isNotEmpty) return electionDistrictIds.contains(myDistrictId);
+          if (electionDistrictId != null && electionDistrictId.isNotEmpty) return myDistrictId == electionDistrictId;
+
+          return true;
         }).toList();
 
         return RefreshIndicator(

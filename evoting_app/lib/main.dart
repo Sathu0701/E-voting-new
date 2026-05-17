@@ -31,21 +31,17 @@ Future<void> main() async {
     debugPrint('WARNING: App running in DEMO MODE, Firestore roles ignored');
   }
 
-  if (!kDemoMode) {
-    const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
-    const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
-
-    if (supabaseUrl.isEmpty || supabaseAnonKey.isEmpty) {
-      debugPrint('WARNING: Supabase URL or Anon Key is missing.');
-      debugPrint('Please run with: --dart-define=SUPABASE_URL=YOUR_URL --dart-define=SUPABASE_ANON_KEY=YOUR_KEY');
-    } else {
-      await Supabase.initialize(
-        url: supabaseUrl,
-        anonKey: supabaseAnonKey,
-      );
-      debugPrint('Supabase initialized.');
-    }
+  if (!kDemoMode && kSupabaseConfigured) {
+    await Supabase.initialize(
+      url: kSupabaseUrl,
+      anonKey: kSupabaseAnonKey,
+    );
+    debugPrint('Supabase initialized.');
+  } else if (!kDemoMode) {
+    debugPrint('WARNING: Supabase URL or Anon Key is missing.');
+    debugPrint('Please run with: --dart-define=SUPABASE_URL=YOUR_URL --dart-define=SUPABASE_ANON_KEY=YOUR_KEY');
   }
+
 
   await IndiaRegionsService.load();
   runApp(const ProviderScope(child: EVotingApp()));

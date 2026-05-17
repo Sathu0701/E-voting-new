@@ -35,11 +35,16 @@ class VoteBlock {
 
   /// Compute the SHA-256 hash for this block.
   String computeHash() {
+    // Note: We use only stable fields that are known both before and after
+    // the database insert. This ensures integrity without being affected
+    // by server-side generated values like ID or Timestamps.
     final data =
-        '$id|$electionId|$candidateId|$voterHash|$createdAt|${prevHash ?? 'GENESIS'}';
+        '$electionId|$candidateId|$voterHash|${prevHash ?? 'GENESIS'}';
     final bytes = utf8.encode(data);
     return sha256.convert(bytes).toString();
   }
+
+
 
   /// Returns true if the stored hash matches the computed hash.
   bool get isValid => storedHash == computeHash();

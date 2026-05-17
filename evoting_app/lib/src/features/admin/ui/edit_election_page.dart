@@ -29,7 +29,7 @@ class _EditElectionPageState extends ConsumerState<EditElectionPage> {
   final _descCtrl = TextEditingController();
 
   String? _stateId;
-  String? _districtId;
+  List<String> _districtIds = [];
   String _status = 'draft';
   bool _isActive = true;
   DateTime _startTime = DateTime.now().add(const Duration(minutes: 5));
@@ -53,6 +53,7 @@ class _EditElectionPageState extends ConsumerState<EditElectionPage> {
     required bool isActive,
     required DateTime? startTime,
     required DateTime? endTime,
+    List<String>? districtIds,
   }) {
     if (_initialized) return;
     _initialized = true;
@@ -67,15 +68,18 @@ class _EditElectionPageState extends ConsumerState<EditElectionPage> {
         (IndiaRegionsService.getStates().isNotEmpty
             ? IndiaRegionsService.getStates().first.id
             : null);
-    if (_stateId != null && district != null) {
+    if (_stateId != null) {
       final stateRegion = IndiaRegionsService.getStateById(_stateId!);
       if (stateRegion != null && stateRegion.districts.isNotEmpty) {
-        _districtId = stateRegion.districts
-            .firstWhere(
-              (d) => d.name == district,
-              orElse: () => stateRegion.districts.first,
-            )
-            .id;
+        if (districtIds != null && districtIds.isNotEmpty) {
+          _districtIds = List<String>.from(districtIds);
+        } else if (district != null) {
+          final matched = stateRegion.districts.firstWhere(
+            (d) => d.name == district,
+            orElse: () => stateRegion.districts.first,
+          ).id;
+          _districtIds = [matched];
+        }
       }
     }
     _status = status;
@@ -90,12 +94,34 @@ class _EditElectionPageState extends ConsumerState<EditElectionPage> {
       initialDate: initial,
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
+      builder: (context, child) => Theme(
+        data: Theme.of(context).copyWith(
+          colorScheme: const ColorScheme.dark(
+            primary: Color(0xFFBC00FF),
+            onPrimary: Colors.white,
+            surface: Color(0xFF1E1E24),
+            onSurface: Colors.white,
+          ),
+        ),
+        child: child!,
+      ),
     );
     if (!mounted || date == null) return null;
 
     final time = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(initial),
+      builder: (context, child) => Theme(
+        data: Theme.of(context).copyWith(
+          colorScheme: const ColorScheme.dark(
+            primary: Color(0xFFBC00FF),
+            onPrimary: Colors.white,
+            surface: Color(0xFF1E1E24),
+            onSurface: Colors.white,
+          ),
+        ),
+        child: child!,
+      ),
     );
     if (!mounted || time == null) return null;
 
@@ -107,13 +133,13 @@ class _EditElectionPageState extends ConsumerState<EditElectionPage> {
     if (!_formKey.currentState!.validate()) return;
     if (!_startTime.isBefore(_endTime)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Start time must be before end time.')),
+        const SnackBar(content: Text('Start time must be before end time.'), backgroundColor: Colors.redAccent),
       );
       return;
     }
-    if (_stateId == null || _districtId == null) {
+    if (_districtIds.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('State and district are required.')),
+        const SnackBar(content: Text('At least one district is required.'), backgroundColor: Colors.redAccent),
       );
       return;
     }
@@ -121,8 +147,9 @@ class _EditElectionPageState extends ConsumerState<EditElectionPage> {
     setState(() => _busy = true);
     try {
       final state = IndiaRegionsService.getStateById(_stateId!);
-      final district = state?.districts.firstWhere(
-        (d) => d.id == _districtId,
+      final primaryDistrictId = _districtIds.first;
+      final primaryDistrict = state?.districts.firstWhere(
+        (d) => d.id == primaryDistrictId,
         orElse: () => state.districts.first,
       );
       final svc = ref.read(adminServiceProvider);
@@ -131,8 +158,9 @@ class _EditElectionPageState extends ConsumerState<EditElectionPage> {
         draft: AdminElectionDraft(
           title: _nameCtrl.text,
           stateId: _stateId!,
-          district: district?.name ?? _districtId!,
-          districtId: _districtId,
+          district: primaryDistrict?.name ?? primaryDistrictId,
+          districtId: primaryDistrictId,
+          districtIds: _districtIds,
           description: _descCtrl.text,
           startTime: _startTime,
           endTime: _endTime,
@@ -143,16 +171,38 @@ class _EditElectionPageState extends ConsumerState<EditElectionPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('Election updated.')));
+      ).showSnackBar(const SnackBar(content: Text('Election updated.'), backgroundColor: Color(0xFFBC00FF)));
       context.pop();
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(formatError(e))));
+      ).showSnackBar(SnackBar(content: Text(formatError(e)), backgroundColor: Colors.redAccent));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  InputDecoration _inputDecoration(String label) {
+    return InputDecoration(
+      labelText: label,
+      labelStyle: const TextStyle(color: Colors.white60, fontSize: 14),
+      filled: true,
+      fillColor: Colors.white.withOpacity(0.03),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: BorderSide(color: Colors.white.withOpacity(0.1)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: BorderSide(color: Colors.white.withOpacity(0.1)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: const BorderSide(color: Color(0xFFBC00FF)),
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+    );
   }
 
   @override
@@ -165,23 +215,42 @@ class _EditElectionPageState extends ConsumerState<EditElectionPage> {
         : IndiaRegionsService.getStateById(_stateId!);
     final districts = state?.districts ?? const <IndiaDistrictRegion>[];
 
+    final customAppBar = AppBar(
+      title: const Text(
+        'Edit election',
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      iconTheme: const IconThemeData(color: Colors.white),
+    );
+
     if (roleAsync.isLoading && role == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Edit election')),
+        backgroundColor: Colors.transparent,
+        extendBodyBehindAppBar: true,
+        appBar: customAppBar,
         body: const AdminBackground(
-          child: SafeArea(child: Center(child: CircularProgressIndicator())),
+          child: SafeArea(child: Center(child: CircularProgressIndicator(color: Color(0xFFBC00FF)))),
         ),
       );
     }
 
     if (roleAsync.hasError) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Edit election')),
+        backgroundColor: Colors.transparent,
+        extendBodyBehindAppBar: true,
+        appBar: customAppBar,
         body: AdminBackground(
           child: SafeArea(
             child: Center(
               child: Text(
                 'Cannot determine your role from profiles.\nError: ${roleAsync.error}',
+                style: const TextStyle(color: Colors.white),
               ),
             ),
           ),
@@ -191,11 +260,16 @@ class _EditElectionPageState extends ConsumerState<EditElectionPage> {
 
     if (role != UserRole.admin) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Edit election')),
+        backgroundColor: Colors.transparent,
+        extendBodyBehindAppBar: true,
+        appBar: customAppBar,
         body: const AdminBackground(
           child: SafeArea(
             child: Center(
-              child: Text('You are not authorized to edit elections.'),
+              child: Text(
+                'You are not authorized to edit elections.',
+                style: TextStyle(color: Colors.white),
+              ),
             ),
           ),
         ),
@@ -204,131 +278,206 @@ class _EditElectionPageState extends ConsumerState<EditElectionPage> {
 
     Widget form() {
       return Scaffold(
-        appBar: AppBar(title: const Text('Edit election')),
+        backgroundColor: Colors.transparent,
+        extendBodyBehindAppBar: true,
+        appBar: customAppBar,
         body: AdminBackground(
           child: SafeArea(
             child: Align(
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
+                constraints: const BoxConstraints(maxWidth: 600),
                 child: Form(
                   key: _formKey,
                   child: ListView(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
                     children: [
-                      TextFormField(
-                        controller: _nameCtrl,
-                        decoration: const InputDecoration(labelText: 'Title'),
-                        validator: (v) => (v == null || v.trim().isEmpty)
-                            ? 'Title is required'
-                            : null,
-                      ),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        value: states.any((s) => s.id == _stateId)
-                            ? _stateId
-                            : null,
-                        isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'State'),
-                        items: states
-                            .map(
-                              (s) => DropdownMenuItem<String>(
-                                value: s.id,
-                                child: Text(s.name),
-                              ),
-                            )
-                            .toList(growable: false),
-                        onChanged: _busy
-                            ? null
-                            : (v) => setState(() {
-                                _stateId = v;
-                                _districtId = null;
-                              }),
-                      ),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        value: districts.any((d) => d.id == _districtId)
-                            ? _districtId
-                            : null,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'District',
+                      Container(
+                        padding: const EdgeInsets.all(24),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.02),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.white.withOpacity(0.05)),
                         ),
-                        items: districts
-                            .map(
-                              (d) => DropdownMenuItem<String>(
-                                value: d.id,
-                                child: Text(d.name),
-                              ),
-                            )
-                            .toList(growable: false),
-                        onChanged: _busy || state == null
-                            ? null
-                            : (v) => setState(() => _districtId = v),
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _descCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Description (optional)',
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            TextFormField(
+                              controller: _nameCtrl,
+                              style: const TextStyle(color: Colors.white),
+                              decoration: _inputDecoration('Title'),
+                              validator: (v) => (v == null || v.trim().isEmpty)
+                                  ? 'Title is required'
+                                  : null,
+                            ),
+                            const SizedBox(height: 20),
+                            DropdownButtonFormField<String>(
+                              dropdownColor: const Color(0xFF1E1E24),
+                              style: const TextStyle(color: Colors.white),
+                              value: states.any((s) => s.id == _stateId)
+                                  ? _stateId
+                                  : null,
+                              isExpanded: true,
+                              decoration: _inputDecoration('State'),
+                              items: states
+                                  .map(
+                                    (s) => DropdownMenuItem<String>(
+                                      value: s.id,
+                                      child: Text(s.name),
+                                    ),
+                                  )
+                                  .toList(growable: false),
+                              onChanged: _busy
+                                  ? null
+                                  : (v) => setState(() {
+                                      _stateId = v;
+                                      _districtIds.clear();
+                                    }),
+                            ),
+                            const SizedBox(height: 20),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text('District Constituencies', style: TextStyle(color: Colors.white60, fontSize: 14)),
+                                const SizedBox(height: 8),
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withOpacity(0.03),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: Colors.white.withOpacity(0.1)),
+                                  ),
+                                  child: Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: districts.map((d) {
+                                      final isSelected = _districtIds.contains(d.id);
+                                      return FilterChip(
+                                        label: Text(d.name, style: TextStyle(fontSize: 13, color: isSelected ? Colors.black : Colors.white70)),
+                                        selected: isSelected,
+                                        selectedColor: const Color(0xFFBC00FF),
+                                        backgroundColor: Colors.white.withOpacity(0.05),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: const BorderSide(color: Colors.transparent)),
+                                        showCheckmark: false,
+                                        onSelected: _busy ? null : (selected) {
+                                          setState(() {
+                                            if (selected) {
+                                              _districtIds.add(d.id);
+                                            } else {
+                                              _districtIds.remove(d.id);
+                                            }
+                                          });
+                                        },
+                                      );
+                                    }).toList(),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 20),
+                            TextFormField(
+                              controller: _descCtrl,
+                              style: const TextStyle(color: Colors.white),
+                              decoration: _inputDecoration('Description (optional)'),
+                              minLines: 3,
+                              maxLines: 5,
+                            ),
+                          ],
                         ),
-                        minLines: 2,
-                        maxLines: 4,
-                      ),
-                      const SizedBox(height: 12),
-                      SwitchListTile.adaptive(
-                        value: _isActive,
-                        onChanged: _busy
-                            ? null
-                            : (v) => setState(() => _isActive = v),
-                        title: const Text('Active'),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Status: $_status',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: 8),
-                      ListTile(
-                        title: const Text('Start time'),
-                        subtitle: Text(_fmtDate(_startTime)),
-                        trailing: const Icon(Icons.calendar_today),
-                        onTap: _busy
-                            ? null
-                            : () async {
-                                final picked = await _pickDateTime(_startTime);
-                                if (picked != null) {
-                                  setState(() => _startTime = picked);
-                                }
-                              },
-                      ),
-                      const Divider(),
-                      ListTile(
-                        title: const Text('End time'),
-                        subtitle: Text(_fmtDate(_endTime)),
-                        trailing: const Icon(Icons.calendar_today),
-                        onTap: _busy
-                            ? null
-                            : () async {
-                                final picked = await _pickDateTime(_endTime);
-                                if (picked != null) {
-                                  setState(() => _endTime = picked);
-                                }
-                              },
                       ),
                       const SizedBox(height: 24),
+                      Container(
+                        padding: const EdgeInsets.all(24),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.02),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.white.withOpacity(0.05)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text('Active', style: TextStyle(color: Colors.white, fontSize: 16)),
+                                Switch.adaptive(
+                                  value: _isActive,
+                                  activeColor: const Color(0xFFBC00FF),
+                                  onChanged: _busy
+                                      ? null
+                                      : (v) => setState(() => _isActive = v),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Status: $_status',
+                              style: const TextStyle(color: Colors.white54, fontSize: 13),
+                            ),
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 16),
+                              child: Divider(color: Colors.white12),
+                            ),
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text('Start time', style: TextStyle(color: Colors.white)),
+                              subtitle: Text(_fmtDate(_startTime), style: const TextStyle(color: Colors.white54)),
+                              trailing: const Icon(Icons.calendar_today, color: Colors.white54),
+                              onTap: _busy
+                                  ? null
+                                  : () async {
+                                      final picked = await _pickDateTime(_startTime);
+                                      if (picked != null) {
+                                        setState(() => _startTime = picked);
+                                      }
+                                    },
+                            ),
+                            const Divider(color: Colors.white12),
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text('End time', style: TextStyle(color: Colors.white)),
+                              subtitle: Text(_fmtDate(_endTime), style: const TextStyle(color: Colors.white54)),
+                              trailing: const Icon(Icons.calendar_today, color: Colors.white54),
+                              onTap: _busy
+                                  ? null
+                                  : () async {
+                                      final picked = await _pickDateTime(_endTime);
+                                      if (picked != null) {
+                                        setState(() => _endTime = picked);
+                                      }
+                                    },
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 32),
                       FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFFBC00FF),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 20),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          elevation: 0,
+                        ),
                         onPressed: _busy ? null : _submit,
                         child: _busy
                             ? const SizedBox(
-                                height: 18,
-                                width: 18,
+                                height: 20,
+                                width: 20,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
+                                  color: Colors.white,
                                 ),
                               )
-                            : const Text('Save changes'),
+                            : const Text(
+                                'Save changes',
+                                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                              ),
                       ),
+                      const SizedBox(height: 40),
                     ],
                   ),
                 ),
@@ -343,9 +492,11 @@ class _EditElectionPageState extends ConsumerState<EditElectionPage> {
       final election = ref.watch(demoElectionProvider(widget.electionId));
       if (election == null) {
         return Scaffold(
-          appBar: AppBar(title: const Text('Edit election')),
+          backgroundColor: Colors.transparent,
+          extendBodyBehindAppBar: true,
+          appBar: customAppBar,
           body: const AdminBackground(
-            child: SafeArea(child: Center(child: Text('Election not found.'))),
+            child: SafeArea(child: Center(child: Text('Election not found.', style: TextStyle(color: Colors.white)))),
           ),
         );
       }
@@ -359,6 +510,7 @@ class _EditElectionPageState extends ConsumerState<EditElectionPage> {
           isActive: true,
           startTime: election.startsAt,
           endTime: election.endsAt,
+          districtIds: election.districtIds,
         );
         if (mounted) setState(() {});
       });
@@ -374,14 +526,22 @@ class _EditElectionPageState extends ConsumerState<EditElectionPage> {
       builder: (context, snap) {
         if (!snap.hasData) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Edit election')),
-            body: const Center(child: CircularProgressIndicator()),
+            backgroundColor: Colors.transparent,
+            extendBodyBehindAppBar: true,
+            appBar: customAppBar,
+            body: const AdminBackground(
+              child: Center(child: CircularProgressIndicator(color: Color(0xFFBC00FF))),
+            ),
           );
         }
         if (snap.data!.isEmpty) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Edit election')),
-            body: const Center(child: Text('Election not found.')),
+            backgroundColor: Colors.transparent,
+            extendBodyBehindAppBar: true,
+            appBar: customAppBar,
+            body: const AdminBackground(
+              child: Center(child: Text('Election not found.', style: TextStyle(color: Colors.white))),
+            ),
           );
         }
         final data = snap.data!.first;
@@ -401,6 +561,7 @@ class _EditElectionPageState extends ConsumerState<EditElectionPage> {
                 true,
             startTime: startTimeStr != null ? DateTime.parse(startTimeStr) : null,
             endTime: endTimeStr != null ? DateTime.parse(endTimeStr) : null,
+            districtIds: (data['district_ids'] as List<dynamic>?)?.map((e) => e.toString()).toList(),
           );
           if (mounted) setState(() {});
         });

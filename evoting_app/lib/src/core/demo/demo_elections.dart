@@ -9,6 +9,7 @@ class DemoElection {
     required this.district,
     required this.isEnabled,
     required this.status,
+    this.districtIds = const <String>[],
     this.description,
     this.startDate,
     this.endDate,
@@ -16,6 +17,7 @@ class DemoElection {
   final String id;
   final String title;
   final String district;
+  final List<String> districtIds;
   final bool isEnabled;
   final String? description;
   final DateTime? startDate;
@@ -175,6 +177,7 @@ class DemoElectionsController extends StateNotifier<DemoElectionsState> {
       description: (description == null || description.trim().isEmpty)
           ? null
           : description.trim(),
+      districtIds: const [],
       startDate: startDate,
       endDate: endDate,
     );
@@ -219,6 +222,7 @@ class DemoElectionsController extends StateNotifier<DemoElectionsState> {
       description: (description == null || description.trim().isEmpty)
           ? null
           : description.trim(),
+      districtIds: existing.districtIds,
       startDate: startDate,
       endDate: endDate,
     );
@@ -252,6 +256,7 @@ class DemoElectionsController extends StateNotifier<DemoElectionsState> {
       isEnabled: existing.isEnabled,
       status: normalizedStatus,
       description: existing.description,
+      districtIds: existing.districtIds,
       startDate: existing.startDate,
       endDate: existing.endDate,
     );
@@ -280,6 +285,7 @@ class DemoElectionsController extends StateNotifier<DemoElectionsState> {
       isEnabled: isEnabled,
       status: existing.status,
       description: existing.description,
+      districtIds: existing.districtIds,
       startDate: existing.startDate,
       endDate: existing.endDate,
     );
